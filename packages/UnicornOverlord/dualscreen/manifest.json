@@ -152,8 +152,7 @@
   "show_tips": true,
   "show_rapport_locs": false,
   "auto_battle": true,
-  "hide_top_minimap": 0,
-  "sq_counter_view": false
+  "hide_top_minimap": 0
  },
  "persist_flags": [
   "hide_spoilers",
@@ -272,238 +271,215 @@
   },
   "toggle_spoilers": {
    "kind": "flag",
-   "flag": "hide_spoilers",
-   "op": "toggle"
+   "flag": "hide_spoilers"
   },
-  "map_reset": {
-   "kind": "sequence",
-   "steps": [
-    {
-     "kind": "view_reset",
-     "view": "map_ow_full"
-    },
-    {
-     "kind": "view_reset",
-     "view": "map_bat_full"
-    }
-   ]
+  "map_reset_ow": {
+   "kind": "view_reset",
+   "view": "map_ow_full"
+  },
+  "map_reset_bat": {
+   "kind": "view_reset",
+   "view": "map_bat_full"
   },
   "battle_prev": {
    "kind": "module",
    "action": "battle_page",
-   "arg": -1
+   "argument": -1
   },
   "battle_next": {
    "kind": "module",
    "action": "battle_page",
-   "arg": 1
+   "argument": 1
   },
   "sq_view_toggle": {
-   "kind": "sequence",
-   "steps": [
-    {
-     "kind": "flag",
-     "flag": "sq_counter_view",
-     "op": "toggle"
-    },
-    {
-     "kind": "module",
-     "action": "squad_view",
-     "arg": 1,
-     "need_bind": "@flag:sq_counter_view"
-    },
-    {
-     "kind": "module",
-     "action": "squad_view",
-     "arg": 0,
-     "hide_bind": "@flag:sq_counter_view"
-    }
-   ]
+   "kind": "module",
+   "action": "squad_view_toggle",
+   "argument": 1
   },
   "ally_f0": {
    "kind": "module",
    "action": "ally_filter",
-   "arg": 0
+   "argument": 0
   },
   "ally_f1": {
    "kind": "module",
    "action": "ally_filter",
-   "arg": 1
+   "argument": 1
   },
   "ally_f2": {
    "kind": "module",
    "action": "ally_filter",
-   "arg": 2
+   "argument": 2
   },
   "ally_f3": {
    "kind": "module",
    "action": "ally_filter",
-   "arg": 3
+   "argument": 3
   },
   "ally_prev": {
    "kind": "module",
    "action": "ally_page",
-   "arg": -1
+   "argument": -1
   },
   "ally_next": {
    "kind": "module",
    "action": "ally_page",
-   "arg": 1
+   "argument": 1
   },
   "rap_f0": {
    "kind": "module",
    "action": "rapport_filter",
-   "arg": 0
+   "argument": 0
   },
   "rap_f1": {
    "kind": "module",
    "action": "rapport_filter",
-   "arg": 1
+   "argument": 1
   },
   "rap_f2": {
    "kind": "module",
    "action": "rapport_filter",
-   "arg": 2
+   "argument": 2
   },
   "rap_prev": {
    "kind": "module",
    "action": "rapport_page",
-   "arg": -1
+   "argument": -1
   },
   "rap_next": {
    "kind": "module",
    "action": "rapport_page",
-   "arg": 1
+   "argument": 1
   },
   "q_f0": {
    "kind": "module",
    "action": "quest_filter",
-   "arg": 0
+   "argument": 0
   },
   "q_f1": {
    "kind": "module",
    "action": "quest_filter",
-   "arg": 1
+   "argument": 1
   },
   "q_f2": {
    "kind": "module",
    "action": "quest_filter",
-   "arg": 2
+   "argument": 2
   },
   "q_f3": {
    "kind": "module",
    "action": "quest_filter",
-   "arg": 3
+   "argument": 3
   },
   "q_prev": {
    "kind": "module",
    "action": "quest_page",
-   "arg": -1
+   "argument": -1
   },
   "q_next": {
    "kind": "module",
    "action": "quest_page",
-   "arg": 1
+   "argument": 1
   },
   "g_t0": {
    "kind": "module",
    "action": "guide_tab",
-   "arg": 0
+   "argument": 0
   },
   "g_t1": {
    "kind": "module",
    "action": "guide_tab",
-   "arg": 1
+   "argument": 1
   },
   "g_t2": {
    "kind": "module",
    "action": "guide_tab",
-   "arg": 2
+   "argument": 2
   },
   "g_t3": {
    "kind": "module",
    "action": "guide_tab",
-   "arg": 3
+   "argument": 3
   },
   "sq_sel_0": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 0
+   "argument": 0
   },
   "sq_sel_1": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 1
+   "argument": 1
   },
   "sq_sel_2": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 2
+   "argument": 2
   },
   "sq_sel_3": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 3
+   "argument": 3
   },
   "sq_sel_4": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 4
+   "argument": 4
   },
   "sq_sel_5": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 5
+   "argument": 5
   },
   "sq_sel_6": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 6
+   "argument": 6
   },
   "sq_sel_7": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 7
+   "argument": 7
   },
   "sq_sel_8": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 8
+   "argument": 8
   },
   "sq_sel_9": {
    "kind": "module",
    "action": "squad_select",
-   "arg": 9
+   "argument": 9
   },
   "ally_sel_0": {
    "kind": "module",
    "action": "ally_select",
-   "arg": 0
+   "argument": 0
   },
   "ally_sel_1": {
    "kind": "module",
    "action": "ally_select",
-   "arg": 1
+   "argument": 1
   },
   "ally_sel_2": {
    "kind": "module",
    "action": "ally_select",
-   "arg": 2
+   "argument": 2
   },
   "ally_sel_3": {
    "kind": "module",
    "action": "ally_select",
-   "arg": 3
+   "argument": 3
   },
   "ally_sel_4": {
    "kind": "module",
    "action": "ally_select",
-   "arg": 4
+   "argument": 4
   },
   "ally_sel_5": {
    "kind": "module",
    "action": "ally_select",
-   "arg": 5
+   "argument": 5
   }
  },
  "page_binds": [
@@ -1789,12 +1765,30 @@
       70
      ],
      "text": "Recenter",
-     "on_tap": "map_reset",
+     "on_tap": "map_reset_ow",
      "bg": "#FF2E497C",
      "color": "#FFE8C068",
      "text_scale": 4,
      "border": 2,
-     "align": "center"
+     "align": "center",
+     "need_bind": "not_in_stage"
+    },
+    {
+     "type": "button",
+     "rect": [
+      1050,
+      126,
+      172,
+      70
+     ],
+     "text": "Recenter",
+     "on_tap": "map_reset_bat",
+     "bg": "#FF2E497C",
+     "color": "#FFE8C068",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center",
+     "need_bind": "in_stage"
     },
     {
      "type": "rect",
@@ -5678,8 +5672,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "ally.filter",
-     "need_eq": 0
+     "need_bind": "ally.f0"
     },
     {
      "type": "button",
@@ -5708,8 +5701,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "ally.filter",
-     "need_eq": 1
+     "need_bind": "ally.f1"
     },
     {
      "type": "button",
@@ -5738,8 +5730,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "ally.filter",
-     "need_eq": 2
+     "need_bind": "ally.f2"
     },
     {
      "type": "button",
@@ -5768,8 +5759,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "ally.filter",
-     "need_eq": 3
+     "need_bind": "ally.f3"
     },
     {
      "type": "rect",
@@ -6839,8 +6829,7 @@
      "bg": "#00000000",
      "color": "#FF5CE094",
      "frame": 3,
-     "need_bind": "rap.filter",
-     "need_eq": 0
+     "need_bind": "rap.f0"
     },
     {
      "type": "button",
@@ -6869,8 +6858,7 @@
      "bg": "#00000000",
      "color": "#FF5CE094",
      "frame": 3,
-     "need_bind": "rap.filter",
-     "need_eq": 1
+     "need_bind": "rap.f1"
     },
     {
      "type": "button",
@@ -6899,8 +6887,7 @@
      "bg": "#00000000",
      "color": "#FF5CE094",
      "frame": 3,
-     "need_bind": "rap.filter",
-     "need_eq": 2
+     "need_bind": "rap.f2"
     },
     {
      "type": "rect",
@@ -8064,8 +8051,7 @@
      "bg": "#00000000",
      "color": "#FFFFBD52",
      "frame": 3,
-     "need_bind": "q.filter",
-     "need_eq": 0
+     "need_bind": "q.f0"
     },
     {
      "type": "button",
@@ -8094,8 +8080,7 @@
      "bg": "#00000000",
      "color": "#FFFFBD52",
      "frame": 3,
-     "need_bind": "q.filter",
-     "need_eq": 1
+     "need_bind": "q.f1"
     },
     {
      "type": "button",
@@ -8124,8 +8109,7 @@
      "bg": "#00000000",
      "color": "#FFFFBD52",
      "frame": 3,
-     "need_bind": "q.filter",
-     "need_eq": 2
+     "need_bind": "q.f2"
     },
     {
      "type": "button",
@@ -8154,8 +8138,7 @@
      "bg": "#00000000",
      "color": "#FFFFBD52",
      "frame": 3,
-     "need_bind": "q.filter",
-     "need_eq": 3
+     "need_bind": "q.f3"
     },
     {
      "type": "rect",
@@ -9004,8 +8987,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "g.tab",
-     "need_eq": 0
+     "need_bind": "g.t0"
     },
     {
      "type": "button",
@@ -9034,8 +9016,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "g.tab",
-     "need_eq": 1
+     "need_bind": "g.t1"
     },
     {
      "type": "button",
@@ -9064,8 +9045,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "g.tab",
-     "need_eq": 2
+     "need_bind": "g.t2"
     },
     {
      "type": "button",
@@ -9094,8 +9074,7 @@
      "bg": "#00000000",
      "color": "#FFE8C068",
      "frame": 3,
-     "need_bind": "g.tab",
-     "need_eq": 3
+     "need_bind": "g.t3"
     },
     {
      "type": "rect",

@@ -2,7 +2,7 @@
 
 A live, read-only second-screen companion package for **Unicorn Overlord** (`010069401ADB8000`, Western v1.05) designed for **Peanuts Native** and **Eden Duo** on dual-screen Android handhelds such as the **AYN Thor**.
 
-> **Status: Alpha (`v0.1.0-alpha.4`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
+> **Status: Alpha (`v0.1.0-alpha.5`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
 
 ## Supported Game Version
 

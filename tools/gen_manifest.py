@@ -303,7 +303,8 @@ def build_map_page():
         rect(18, 126, 1020, 70, bg=BG_CARD, color=COL_GOLD_D, frame=2),
         label(34, 132, 988, 30, bind_text="map.title", scale=5, color=COL_GOLD, min_scale=3),
         label(34, 166, 988, 24, bind_text="map.sub", scale=3, color=COL_MUTED, min_scale=3),
-        btn(1050, 126, 172, 70, "Recenter", "map_reset", bg=BG_BTN_ACT, color=COL_GOLD, scale=4, border=2),
+        btn(1050, 126, 172, 70, "Recenter", "map_reset_ow", bg=BG_BTN_ACT, color=COL_GOLD, scale=4, border=2, need_bind="not_in_stage"),
+        btn(1050, 126, 172, 70, "Recenter", "map_reset_bat", bg=BG_BTN_ACT, color=COL_GOLD, scale=4, border=2, need_bind="in_stage"),
 
         # Map viewport frame (y = 206..978)
         rect(16, 204, 1208, 774, bg=BG_EMPTY, color=COL_GOLD_D, frame=2),
@@ -461,7 +462,7 @@ def build_allies_page():
     for i, (title, act, fval) in enumerate(filters):
         x = 18 + i * 304
         w.append(btn(x, 126, 292, 60, title, act, bg=BG_BTN, color=COL_TEXT, scale=5, border=2))
-        w.append(rect(x, 126, 292, 60, bg=COL_NONE, color=COL_GOLD, frame=3, need_bind="ally.filter", need_eq=fval))
+        w.append(rect(x, 126, 292, 60, bg=COL_NONE, color=COL_GOLD, frame=3, need_bind=f"ally.f{fval}"))
 
     w += [
         rect(18, 196, 1204, 52, bg=BG_CARD, color=COL_BORDER, frame=2),
@@ -503,7 +504,7 @@ def build_rapport_page():
     for i, (title, act, fval) in enumerate(filters):
         x = 18 + i * 405
         w.append(btn(x, 126, 394, 60, title, act, bg=BG_BTN, color=COL_TEXT, scale=5, border=2))
-        w.append(rect(x, 126, 394, 60, bg=COL_NONE, color=COL_GREEN, frame=3, need_bind="rap.filter", need_eq=fval))
+        w.append(rect(x, 126, 394, 60, bg=COL_NONE, color=COL_GREEN, frame=3, need_bind=f"rap.f{fval}"))
 
     w += [
         rect(18, 196, 1204, 52, bg=BG_CARD, color=COL_BORDER, frame=2),
@@ -546,7 +547,7 @@ def build_quests_page():
     for i, (title, act, fval) in enumerate(filters):
         x = 18 + i * 304
         w.append(btn(x, 126, 292, 60, title, act, bg=BG_BTN, color=COL_TEXT, scale=5, border=2))
-        w.append(rect(x, 126, 292, 60, bg=COL_NONE, color=COL_AMBER, frame=3, need_bind="q.filter", need_eq=fval))
+        w.append(rect(x, 126, 292, 60, bg=COL_NONE, color=COL_AMBER, frame=3, need_bind=f"q.f{fval}"))
 
     w += [
         rect(18, 196, 1204, 82, bg=BG_CARD, color=COL_GOLD_D, frame=2),
@@ -584,7 +585,7 @@ def build_guide_page():
     for i, (title, act, gval) in enumerate(tabs):
         x = 18 + i * 304
         w.append(btn(x, 126, 292, 60, title, act, bg=BG_BTN, color=COL_TEXT, scale=5, border=2))
-        w.append(rect(x, 126, 292, 60, bg=COL_NONE, color=COL_GOLD, frame=3, need_bind="g.tab", need_eq=gval))
+        w.append(rect(x, 126, 292, 60, bg=COL_NONE, color=COL_GOLD, frame=3, need_bind=f"g.t{gval}"))
 
     w += [
         rect(18, 198, 1204, 780, bg=BG_CARD, color=COL_GOLD_D, frame=2),
@@ -612,50 +613,44 @@ def build_manifest():
         "go_quests":      {"kind": "page", "page": "quests",   "transition": "fade", "duration_ms": 120},
         "go_guide":       {"kind": "page", "page": "guide",    "transition": "fade", "duration_ms": 120},
         "open_settings":  {"kind": "page", "page": "@settings", "transition": "fade", "duration_ms": 150},
-        "toggle_spoilers": {"kind": "flag", "flag": "hide_spoilers", "op": "toggle"},
-        "map_reset":      {"kind": "sequence", "steps": [
-            {"kind": "view_reset", "view": "map_ow_full"},
-            {"kind": "view_reset", "view": "map_bat_full"},
-        ]},
+        "toggle_spoilers": {"kind": "flag", "flag": "hide_spoilers"},
+        "map_reset_ow":   {"kind": "view_reset", "view": "map_ow_full"},
+        "map_reset_bat":  {"kind": "view_reset", "view": "map_bat_full"},
 
-        "battle_prev":    {"kind": "module", "action": "battle_page", "arg": -1},
-        "battle_next":    {"kind": "module", "action": "battle_page", "arg": 1},
+        "battle_prev":    {"kind": "module", "action": "battle_page", "argument": -1},
+        "battle_next":    {"kind": "module", "action": "battle_page", "argument": 1},
 
-        "sq_view_toggle": {"kind": "sequence", "steps": [
-            {"kind": "flag", "flag": "sq_counter_view", "op": "toggle"},
-            {"kind": "module", "action": "squad_view", "arg": 1, "need_bind": "@flag:sq_counter_view"},
-            {"kind": "module", "action": "squad_view", "arg": 0, "hide_bind": "@flag:sq_counter_view"},
-        ]},
+        "sq_view_toggle": {"kind": "module", "action": "squad_view_toggle", "argument": 1},
 
-        "ally_f0":   {"kind": "module", "action": "ally_filter", "arg": 0},
-        "ally_f1":   {"kind": "module", "action": "ally_filter", "arg": 1},
-        "ally_f2":   {"kind": "module", "action": "ally_filter", "arg": 2},
-        "ally_f3":   {"kind": "module", "action": "ally_filter", "arg": 3},
-        "ally_prev": {"kind": "module", "action": "ally_page",   "arg": -1},
-        "ally_next": {"kind": "module", "action": "ally_page",   "arg": 1},
+        "ally_f0":   {"kind": "module", "action": "ally_filter", "argument": 0},
+        "ally_f1":   {"kind": "module", "action": "ally_filter", "argument": 1},
+        "ally_f2":   {"kind": "module", "action": "ally_filter", "argument": 2},
+        "ally_f3":   {"kind": "module", "action": "ally_filter", "argument": 3},
+        "ally_prev": {"kind": "module", "action": "ally_page",   "argument": -1},
+        "ally_next": {"kind": "module", "action": "ally_page",   "argument": 1},
 
-        "rap_f0":   {"kind": "module", "action": "rapport_filter", "arg": 0},
-        "rap_f1":   {"kind": "module", "action": "rapport_filter", "arg": 1},
-        "rap_f2":   {"kind": "module", "action": "rapport_filter", "arg": 2},
-        "rap_prev": {"kind": "module", "action": "rapport_page",   "arg": -1},
-        "rap_next": {"kind": "module", "action": "rapport_page",   "arg": 1},
+        "rap_f0":   {"kind": "module", "action": "rapport_filter", "argument": 0},
+        "rap_f1":   {"kind": "module", "action": "rapport_filter", "argument": 1},
+        "rap_f2":   {"kind": "module", "action": "rapport_filter", "argument": 2},
+        "rap_prev": {"kind": "module", "action": "rapport_page",   "argument": -1},
+        "rap_next": {"kind": "module", "action": "rapport_page",   "argument": 1},
 
-        "q_f0":   {"kind": "module", "action": "quest_filter", "arg": 0},
-        "q_f1":   {"kind": "module", "action": "quest_filter", "arg": 1},
-        "q_f2":   {"kind": "module", "action": "quest_filter", "arg": 2},
-        "q_f3":   {"kind": "module", "action": "quest_filter", "arg": 3},
-        "q_prev": {"kind": "module", "action": "quest_page",   "arg": -1},
-        "q_next": {"kind": "module", "action": "quest_page",   "arg": 1},
+        "q_f0":   {"kind": "module", "action": "quest_filter", "argument": 0},
+        "q_f1":   {"kind": "module", "action": "quest_filter", "argument": 1},
+        "q_f2":   {"kind": "module", "action": "quest_filter", "argument": 2},
+        "q_f3":   {"kind": "module", "action": "quest_filter", "argument": 3},
+        "q_prev": {"kind": "module", "action": "quest_page",   "argument": -1},
+        "q_next": {"kind": "module", "action": "quest_page",   "argument": 1},
 
-        "g_t0": {"kind": "module", "action": "guide_tab", "arg": 0},
-        "g_t1": {"kind": "module", "action": "guide_tab", "arg": 1},
-        "g_t2": {"kind": "module", "action": "guide_tab", "arg": 2},
-        "g_t3": {"kind": "module", "action": "guide_tab", "arg": 3},
+        "g_t0": {"kind": "module", "action": "guide_tab", "argument": 0},
+        "g_t1": {"kind": "module", "action": "guide_tab", "argument": 1},
+        "g_t2": {"kind": "module", "action": "guide_tab", "argument": 2},
+        "g_t3": {"kind": "module", "action": "guide_tab", "argument": 3},
     }
     for s in range(10):
-        actions[f"sq_sel_{s}"] = {"kind": "module", "action": "squad_select", "arg": s}
+        actions[f"sq_sel_{s}"] = {"kind": "module", "action": "squad_select", "argument": s}
     for r in range(6):
-        actions[f"ally_sel_{r}"] = {"kind": "module", "action": "ally_select", "arg": r}
+        actions[f"ally_sel_{r}"] = {"kind": "module", "action": "ally_select", "argument": r}
 
     return {
         "version": 1,
@@ -744,7 +739,6 @@ def build_manifest():
             "show_rapport_locs": False,
             "auto_battle": True,
             "hide_top_minimap": 0,
-            "sq_counter_view": False,
         },
         "persist_flags": ["hide_spoilers", "show_tips", "show_rapport_locs", "auto_battle", "hide_top_minimap"],
         "settings": [

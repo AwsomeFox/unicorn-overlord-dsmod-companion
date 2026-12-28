@@ -1152,6 +1152,11 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
 
 static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_i(h, "ally.filter", st->ally_filter);
+    for (int f = 0; f < 4; ++f) {
+        char kf[16];
+        snprintf(kf, sizeof(kf), "ally.f%d", f);
+        pub_i(h, kf, st->ally_filter == f ? 1 : 0);
+    }
     pub_sf(h, "ally.summary", "Recruited: %d Total  ·  %d/%d Unique  ·  Promotable: %d",
            st->char_count, st->unique_recruited_count, UO_HERO_COUNT, st->promotable_count);
 
@@ -1308,6 +1313,11 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
 
 static void publish_rapport_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_i(h, "rap.filter", st->rapport_filter);
+    for (int f = 0; f < 3; ++f) {
+        char kf[16];
+        snprintf(kf, sizeof(kf), "rap.f%d", f);
+        pub_i(h, kf, st->rapport_filter == f ? 1 : 0);
+    }
     pub_sf(h, "rap.summary", "Ready Convs: %d  ·  Active Bonds: %d  ·  Lv1: 100 / Lv2: 400 / Lv3: 900",
            st->ready_conv_count, st->bond_count);
 
@@ -1394,6 +1404,11 @@ static void publish_rapport_page(UoState *st, const EdenDsmodHostApi *h) {
 
 static void publish_quests_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_i(h, "q.filter", st->quest_filter);
+    for (int f = 0; f < 4; ++f) {
+        char kf[16];
+        snprintf(kf, sizeof(kf), "q.f%d", f);
+        pub_i(h, kf, st->quest_filter == f ? 1 : 0);
+    }
     pub_sf(h, "q.summary", "Active: %d  ·  Done: %d  ·  Region: %s",
            st->active_quest_count, st->completed_quest_count, UO_REGION_NAMES[st->current_region]);
 
@@ -1506,6 +1521,11 @@ static void publish_quests_page(UoState *st, const EdenDsmodHostApi *h) {
 
 static void publish_guide_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_i(h, "g.tab", st->guide_tab);
+    for (int f = 0; f < 4; ++f) {
+        char kf[16];
+        snprintf(kf, sizeof(kf), "g.t%d", f);
+        pub_i(h, kf, st->guide_tab == f ? 1 : 0);
+    }
     static const char *const TITLES[4] = {
         "Economy, Honors & Renown Milestones",
         "Class Counter Matrix (2x Damage)",
@@ -2026,6 +2046,9 @@ static EdenDsmodBool uo_on_action(void *inst, const char *action, int64_t arg) {
 
     if (strcmp(action, "squad_select") == 0) {
         if (arg >= 0 && arg < MAX_SQUADS) { st->sel_squad = (int)arg; return 1; }
+    } else if (strcmp(action, "squad_view_toggle") == 0) {
+        st->squad_view = st->squad_view ? 0 : 1;
+        return 1;
     } else if (strcmp(action, "squad_view") == 0) {
         st->squad_view = (arg != 0) ? 1 : 0;
         return 1;
