@@ -1,0 +1,27 @@
+# Build outputs
+build/
+dist/
+*.o
+*.so
+*.dylib
+*.dsmod.zip
+*.sha256
+
+# Compiled native modules (generated at build time)
+packages/UnicornOverlord/dualscreen/modules/
+
+# Python / OS / IDE noise
+__pycache__/
+*.pyc
+.DS_Store
+.vscode/
+
+# Never commit local game dumps, keys, firmware, or saves
+*.nsp
+*.xci
+*.cpk
+*.CPK
+*.keys
+*.DAT
+*.dat
+_local_game_data/
