@@ -24,6 +24,7 @@ enum {
     OFF_TOWN_DEF_TABLE  = 0x027DF1E8u, /* .data, stride 0x90, 485 entries (+0x10=ft, +0x54=max_del) */
     OFF_RAPPORT_CONVS   = 0x027F7CD8u, /* .data, stride 0x28, 376 entries */
     OFF_QUEST_TABLE     = 0x028039A0u, /* .data, stride 0x40, 187 entries */
+    OFF_STAGE_DEF_TABLE = 0x028C19F8u, /* .data, stride 0x50, 164 entries (+0x00=code, +0x30=d/h/m) */
     OFF_SAVE_MGR_PTR    = 0x028FE100u, /* .bss -> [+0xF8] = SAVE_BUF */
     OFF_FIELD_MGR_PTR   = 0x02904348u, /* .bss -> Overworld Field Manager */
     OFF_WORLD_MAP_PTR   = 0x02904360u, /* .bss -> WorldMapMgr (+0x2C10C = w, h, ..., sx, sy) */
@@ -48,15 +49,24 @@ enum {
     FIELD_SYM_MGR_PTR   = 0x00AE40u, /* -> [+0x3F8] -> [+0xB0] X, [+0xB8] Y */
     FIELD_IN_STAGE_PTR  = 0x00AEC8u,
 
-    STAGE_TIMER_FRAMES  = 0x0008B0u,
+    STAGE_TIMER_FRAMES  = 0x0008B0u, /* Special sub-event countdown timer (UcUI_StTimer) */
+    STAGE_ELAPSED_REAL  = 0x000908u, /* Real-time battle frames elapsed (+1/frame) */
+    STAGE_CLOCK_FRAMES  = 0x0009B8u, /* Stage in-game clock frames (+Param(632)/frame, /3600 = mins) */
+    STAGE_LIMIT_OVR     = 0x0009D0u, /* Optional limit override: i16 days, i8 hours, i8 mins */
     STAGE_VALOR_GAUGE   = 0x0009E4u,
     STAGE_VALOR_PTS     = 0x0009E8u,
     STAGE_UNIT_MGR_PTR  = 0x000AC8u,
+    STAGE_SCRIPT_PTR    = 0x0012B0u, /* -> [+0x108] -> [+0xF0] stage code std::string */
 
     MAX_CHARS           = 200,
     MAX_SQUADS          = 10,
     MAX_STAGE_UNITS     = 12,
     MAX_STAGE_ENEMIES   = 24,
+    MAX_STAGE_DEFS      = 164,
+    MAX_BAT_HQ          = 4,
+    MAX_BAT_BASE        = 24,
+    MAX_BAT_STRUCT      = 24,
+    MAX_BAT_COL         = 24,
     MAX_MAP_RAPPORT     = 16,
     MAX_MAP_PQ          = 4,
     MAX_MAP_Q           = 24,
@@ -170,6 +180,11 @@ typedef struct TownDef {
     uint8_t max_del;
 } TownDef;
 
+typedef struct StageDef {
+    char code[28];
+    uint32_t limit_mins;
+} StageDef;
+
 typedef struct MapPin {
     float x;
     float y;
@@ -184,6 +199,8 @@ typedef struct UoState {
     QuestDef quests[MAX_QUESTS];
     int quest_def_count;
     TownDef town_defs[MAX_TOWN_DEFS];
+    StageDef stage_defs[MAX_STAGE_DEFS];
+    int stage_def_count;
     char chara_img[MAX_CHARA_IMGS][20]; /* indexed by name_id -> "CharaImgALN" */
 
     /* Live telemetry */
@@ -209,13 +226,29 @@ typedef struct UoState {
     int current_region;
     uint32_t valor_pts;
     uint32_t valor_gauge;
-    uint64_t stage_timer_frames;
+    uint64_t stage_timer_frames;   /* 0x8B0: optional special sub-event countdown */
+    uint64_t stage_clock_frames;   /* 0x9B8: live stage clock (in-game mins = val / 3600) */
+    uint64_t stage_elapsed_real;   /* 0x908: real-time battle frames (+1/frame) */
+    uint32_t stage_limit_mins;     /* Stage time limit in in-game mins (from StageDef / override) */
+    uint64_t cached_smgr_ptr;
     int stage_player_units;
     int stage_enemy_units;
     StageUnit stage_units[MAX_STAGE_UNITS];
     int stage_unit_count;
     StageEnemy stage_enemies[MAX_STAGE_ENEMIES];
     int stage_enemy_count;
+    MapPin bat_hq_a[MAX_BAT_HQ];
+    int bat_hq_a_cnt;
+    MapPin bat_hq_e[MAX_BAT_HQ];
+    int bat_hq_e_cnt;
+    MapPin bat_base_a[MAX_BAT_BASE];
+    int bat_base_a_cnt;
+    MapPin bat_base_e[MAX_BAT_BASE];
+    int bat_base_e_cnt;
+    MapPin bat_struct[MAX_BAT_STRUCT];
+    int bat_struct_cnt;
+    MapPin bat_col[MAX_BAT_COL];
+    int bat_col_cnt;
 
     /* Roster, squads, bonds, quests */
     LiveChar chars[MAX_CHARS];
@@ -501,6 +534,31 @@ static void load_static_tables(UoState *st, const EdenDsmodHostApi *h, int64_t r
         st->town_defs[tid].max_del = (uint8_t)(md < 16u ? md : 0u);
     }
 
+    /* 6. Stage Definition table (.data @ 0x28C19F8, stride 0x50, 164 entries -> stage time limits) */
+    uint64_t sdef_base = data_addr(h, OFF_STAGE_DEF_TABLE, reloc);
+    st->stage_def_count = 0;
+    for (int sid = 0; sid < MAX_STAGE_DEFS; ++sid) {
+        uint64_t ent = sdef_base + (uint64_t)sid * 0x50u;
+        uint64_t sptr = ru64(h, ent);
+        if (sptr > 0 && sptr < 0x4000000ULL) sptr += h->main_base;
+        if (sptr < 0x10000000ULL) continue;
+        StageDef *sd = &st->stage_defs[st->stage_def_count];
+        memset(sd, 0, sizeof(*sd));
+        if (!rmem(h, sptr, sd->code, sizeof(sd->code) - 1) || sd->code[0] == '\0') continue;
+        sd->code[sizeof(sd->code) - 1] = '\0';
+        for (int c = 0; sd->code[c]; ++c) {
+            if (sd->code[c] >= 'a' && sd->code[c] <= 'z') sd->code[c] = (char)(sd->code[c] - 32);
+        }
+        uint8_t tb[4] = {0};
+        if (rmem(h, ent + 0x30u, tb, 4)) {
+            uint16_t days = (uint16_t)((uint16_t)tb[0] | ((uint16_t)tb[1] << 8));
+            uint8_t hrs = tb[2];
+            uint8_t mins = tb[3];
+            sd->limit_mins = (uint32_t)days * 1440u + (uint32_t)hrs * 60u + (uint32_t)mins;
+        }
+        st->stage_def_count++;
+    }
+
     if (st->quests[1].code[0] != '\0') {
         st->tables_loaded = 1;
     }
@@ -536,16 +594,100 @@ static int bit512(const uint64_t bits[8], uint32_t id) {
     return (id < 512u) ? (int)((bits[id >> 6] >> (id & 63u)) & 1ULL) : 0;
 }
 
-static void add_mappin(MapPin *arr, int *cnt, int cap, float wx, float wy) {
+static void add_mappin_r(MapPin *arr, int *cnt, int cap, float wx, float wy, float min_sep) {
     if (*cnt >= cap || !isfinite(wx) || !isfinite(wy)) return;
     if (fabsf(wx) < 1.0f && fabsf(wy) < 1.0f) return;
-    /* Deduplicate pins within ~120 world units */
-    for (int i = 0; i < *cnt; ++i) {
-        if (fabsf(arr[i].x - wx) < 120.0f && fabsf(arr[i].y - wy) < 120.0f) return;
+    if (min_sep > 0.0f) {
+        for (int i = 0; i < *cnt; ++i) {
+            if (fabsf(arr[i].x - wx) < min_sep && fabsf(arr[i].y - wy) < min_sep) return;
+        }
     }
     arr[*cnt].x = wx;
     arr[*cnt].y = wy;
     (*cnt)++;
+}
+
+static void add_mappin(MapPin *arr, int *cnt, int cap, float wx, float wy) {
+    add_mappin_r(arr, cnt, cap, wx, wy, 120.0f);
+}
+
+static uint32_t resolve_stage_limit_mins(const UoState *st, const EdenDsmodHostApi *h, uint64_t smgr) {
+    /* 1. Check direct per-stage override at smgr + 0x9D0 (i16 days, i8 hours, i8 mins) */
+    uint8_t ovr[4] = {0};
+    if (rmem(h, smgr + STAGE_LIMIT_OVR, ovr, 4)) {
+        int16_t d = (int16_t)((uint16_t)ovr[0] | ((uint16_t)ovr[1] << 8));
+        int8_t hr = (int8_t)ovr[2];
+        int8_t mn = (int8_t)ovr[3];
+        if (d >= 0 && hr >= 0 && mn >= 0) {
+            uint32_t tot = (uint32_t)d * 1440u + (uint32_t)hr * 60u + (uint32_t)mn;
+            if (tot > 0 && tot < 14400u) return tot;
+        }
+    }
+    /* 2. Look up stage code std::string at [[smgr + 0x12B0] + 0x108] + 0xF0 in cached StageDef table */
+    uint64_t sc = ru64(h, smgr + STAGE_SCRIPT_PTR);
+    uint64_t info = sc ? ru64(h, sc + 0x108u) : 0;
+    if (!info) return 0;
+    uint8_t sso = 0;
+    if (!rmem(h, info + 0xF0u, &sso, 1)) return 0;
+    char raw[96];
+    memset(raw, 0, sizeof(raw));
+    if (sso & 1u) {
+        uint64_t p = ru64(h, info + 0x100u);
+        if (p < 0x10000000ULL || !rmem(h, p, raw, sizeof(raw) - 1)) return 0;
+    } else {
+        if (!rmem(h, info + 0xF1u, raw, 22)) return 0;
+    }
+    raw[sizeof(raw) - 1] = '\0';
+    /* Basename without directory or extension, uppercased (matches 0x270890) */
+    const char *base = raw;
+    for (const char *p = raw; *p; ++p) {
+        if (*p == '/' || *p == '\\') base = p + 1;
+    }
+    char norm[28];
+    int k = 0;
+    for (const char *p = base; *p && *p != '.' && k < (int)sizeof(norm) - 1; ++p) {
+        char c = *p;
+        if (c >= 'a' && c <= 'z') c = (char)(c - 32);
+        norm[k++] = c;
+    }
+    norm[k] = '\0';
+    if (norm[0] == '\0') return 0;
+    for (int i = 0; i < st->stage_def_count; ++i) {
+        if (strcmp(st->stage_defs[i].code, norm) == 0) {
+            return st->stage_defs[i].limit_mins;
+        }
+    }
+    return 0;
+}
+
+static void format_stage_clock(const UoState *st, char *buf, size_t n) {
+    if (st->stage_timer_frames > 0) {
+        /* Rare special sub-event countdown timer (UcUI_StTimer @ 0x8B0, real-time frames) */
+        int ssec = (int)((st->stage_timer_frames / 60ULL) % 60ULL);
+        int smin = (int)((st->stage_timer_frames / 3600ULL) % 60ULL);
+        int shr  = (int)(st->stage_timer_frames / 216000ULL);
+        if (shr > 0) snprintf(buf, n, "%d:%02d:%02d", shr, smin, ssec);
+        else snprintf(buf, n, "%02d:%02d", smin, ssec);
+        return;
+    }
+    if (st->stage_limit_mins > 0) {
+        /* Standard stage countdown matching top-center sun/moon dial (UcUI_StTimeOver @ 0x3fed90) */
+        uint64_t el = st->stage_clock_frames / 3600ULL;
+        uint64_t rem = (el < (uint64_t)st->stage_limit_mins) ? ((uint64_t)st->stage_limit_mins - el) : 0ULL;
+        unsigned days = (unsigned)(rem / 1440ULL);
+        unsigned hrs  = (unsigned)((rem % 1440ULL) / 60ULL);
+        unsigned mins = (unsigned)(rem % 60ULL);
+        if (days > 0) snprintf(buf, n, "%ud %02u:%02u", days, hrs, mins);
+        else snprintf(buf, n, "%02u:%02u", hrs, mins);
+        return;
+    }
+    if (st->stage_clock_frames > 0) {
+        uint64_t el = st->stage_clock_frames / 3600ULL;
+        snprintf(buf, n, "%02u:%02u", (unsigned)((el / 60ULL) % 24ULL), (unsigned)(el % 60ULL));
+        return;
+    }
+    uint64_t rsec = st->stage_elapsed_real / 60ULL;
+    snprintf(buf, n, "%02u:%02u", (unsigned)((rsec / 60ULL) % 60ULL), (unsigned)(rsec % 60ULL));
 }
 
 static void sample_overworld_pins(UoState *st, const EdenDsmodHostApi *h, uint64_t save_buf, uint64_t fmgr) {
@@ -1076,16 +1218,12 @@ static void publish_squad_page(UoState *st, const EdenDsmodHostApi *h) {
 
 static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
     if (st->in_stage) {
-        int ssec = (int)((st->stage_timer_frames / 60ULL) % 60ULL);
-        int smin = (int)((st->stage_timer_frames / 3600ULL) % 60ULL);
-        int shr = (int)(st->stage_timer_frames / 216000ULL);
+        char clk[24];
+        format_stage_clock(st, clk, sizeof(clk));
         pub_s(h, "bat.banner", "Stage Battle - Live Telemetry");
         pub_sf(h, "bat.valor_txt", "%u / 10", (unsigned)st->valor_pts);
         pub_sf(h, "bat.gauge_txt", "Gauge %u%%", (unsigned)st->valor_gauge);
-        if (shr > 0)
-            pub_sf(h, "bat.timer_txt", "%d:%02d:%02d", shr, smin, ssec);
-        else
-            pub_sf(h, "bat.timer_txt", "%02d:%02d", smin, ssec);
+        pub_s(h, "bat.timer_txt", clk);
         pub_sf(h, "bat.units_txt", "%d Ally  vs  %d Enemy", st->stage_player_units, st->stage_enemy_units);
 
         int n = st->stage_unit_count;
@@ -1253,6 +1391,11 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_s(h, "map.pin_fort", "file:pin_fort.png");
     pub_s(h, "map.pin_task", "file:pin_task.png");
     pub_s(h, "map.pin_col", "file:pin_collect.png");
+    pub_s(h, "map.pin_bhqa", "file:pin_bat_hq_ally.png");
+    pub_s(h, "map.pin_bhqe", "file:pin_bat_hq_enemy.png");
+    pub_s(h, "map.pin_bba", "file:pin_bat_base_ally.png");
+    pub_s(h, "map.pin_bbe", "file:pin_bat_base_enemy.png");
+    pub_s(h, "map.pin_bst", "file:pin_bat_struct.png");
 
     for (int f = 0; f < 6; ++f) {
         char kf[16];
@@ -1314,9 +1457,32 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
         pub_i(h, ks, 0);
     }
 
-    /* Live Battle Map units (Allies + Enemies) & dynamic viewport bounds in Minimap_BG pixels */
+    /* Live Battle Map objects (Command Posts, Garrisons, Structures, Collectibles, Allies & Enemies) */
+    pub_pin_group(st, h, "bhqa", st->bat_hq_a,   st->bat_hq_a_cnt,   MAX_BAT_HQ,     st->in_stage);
+    pub_pin_group(st, h, "bhqe", st->bat_hq_e,   st->bat_hq_e_cnt,   MAX_BAT_HQ,     st->in_stage);
+    pub_pin_group(st, h, "bba",  st->bat_base_a, st->bat_base_a_cnt, MAX_BAT_BASE,   st->in_stage);
+    pub_pin_group(st, h, "bbe",  st->bat_base_e, st->bat_base_e_cnt, MAX_BAT_BASE,   st->in_stage);
+    pub_pin_group(st, h, "bst",  st->bat_struct, st->bat_struct_cnt, MAX_BAT_STRUCT, st->in_stage);
+    pub_pin_group(st, h, "bcol", st->bat_col,    st->bat_col_cnt,    MAX_BAT_COL,    st->in_stage);
+
     float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f;
     int any_pt = 0;
+
+    if (st->in_stage) {
+        const MapPin *groups[6] = {st->bat_hq_a, st->bat_hq_e, st->bat_base_a, st->bat_base_e, st->bat_struct, st->bat_col};
+        const int gcnts[6] = {st->bat_hq_a_cnt, st->bat_hq_e_cnt, st->bat_base_a_cnt, st->bat_base_e_cnt, st->bat_struct_cnt, st->bat_col_cnt};
+        for (int g = 0; g < 6; ++g) {
+            for (int i = 0; i < gcnts[g]; ++i) {
+                float mx = 0.0f, my = 0.0f;
+                world_to_minimap(st, groups[g][i].x, groups[g][i].y, &mx, &my);
+                if (mx < minx) minx = mx;
+                if (mx > maxx) maxx = mx;
+                if (my < miny) miny = my;
+                if (my > maxy) maxy = my;
+                any_pt = 1;
+            }
+        }
+    }
 
     int au_shown = 0;
     for (int i = 0; i < st->stage_unit_count && au_shown < MAX_STAGE_UNITS; ++i) {
@@ -1379,9 +1545,9 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
 
     if (any_pt) {
         float cx = 0.5f * (minx + maxx), cy = 0.5f * (miny + maxy);
-        float hw = 0.5f * (maxx - minx), hh = 0.5f * (maxy - miny);
-        if (hw < 90.0f) hw = 90.0f;
-        if (hh < 65.0f) hh = 65.0f;
+        float hw = 0.5f * (maxx - minx) * 1.18f, hh = 0.5f * (maxy - miny) * 1.18f;
+        if (hw < 28.0f) hw = 28.0f;
+        if (hh < 20.0f) hh = 20.0f;
         pub_f(h, "map.bx0", (double)(cx - hw));
         pub_f(h, "map.by0", (double)(cy - hh));
         pub_f(h, "map.bx1", (double)(cx + hw));
@@ -1389,16 +1555,18 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     } else {
         float mx = 960.0f, my = 540.0f;
         if (st->has_pos) world_to_minimap(st, st->pos_x, st->pos_y, &mx, &my);
-        pub_f(h, "map.bx0", (double)(mx - 180.0f));
-        pub_f(h, "map.by0", (double)(my - 130.0f));
-        pub_f(h, "map.bx1", (double)(mx + 180.0f));
-        pub_f(h, "map.by1", (double)(my + 130.0f));
+        pub_f(h, "map.bx0", (double)(mx - 90.0f));
+        pub_f(h, "map.by0", (double)(my - 65.0f));
+        pub_f(h, "map.bx1", (double)(mx + 90.0f));
+        pub_f(h, "map.by1", (double)(my + 65.0f));
     }
 
     if (st->in_stage) {
-        pub_sf(h, "map.title", "Live Stage Battle Map  ·  %d Ally vs %d Enemy",
-               au_shown, eu_shown);
-        pub_sf(h, "map.sub", "Blue Shield = Ally (HP)  ·  Red Diamond = Enemy  ·  Drag / Pinch");
+        int bases = st->bat_hq_a_cnt + st->bat_hq_e_cnt + st->bat_base_a_cnt + st->bat_base_e_cnt;
+        pub_sf(h, "map.title", "Live Stage Battle  ·  %d Ally vs %d Enemy  ·  %d Bases  ·  %d Loot",
+               au_shown, eu_shown, bases, st->bat_col_cnt);
+        pub_sf(h, "map.sub", "Crown = HQ · Castle = Garrison · Amber = Tower/Wall (%d) · Sparkle = Loot (%d)",
+               st->bat_struct_cnt, st->bat_col_cnt);
     } else {
         static const char *const FNAME[6] = {"All", "Deliveries", "Towns & Forts", "Quests", "Tasks & Loot", "Rapport"};
         pub_sf(h, "map.title", "%s  ·  %s  ·  %d Need Delivery  ·  %d Quests",
@@ -2059,6 +2227,12 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
     uint64_t smgr = ru64(h, data_addr(h, OFF_STAGE_MGR_PTR, reloc));
     st->stage_unit_count = 0;
     st->stage_enemy_count = 0;
+    st->bat_hq_a_cnt = 0;
+    st->bat_hq_e_cnt = 0;
+    st->bat_base_a_cnt = 0;
+    st->bat_base_e_cnt = 0;
+    st->bat_struct_cnt = 0;
+    st->bat_col_cnt = 0;
     if (smgr) {
         st->in_stage = 1;
         st->valor_gauge = ru32(h, smgr + STAGE_VALOR_GAUGE);
@@ -2066,6 +2240,15 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
         if (st->valor_pts > 10) st->valor_pts = 10;
         if (st->valor_gauge > 100) st->valor_gauge = 100;
         st->stage_timer_frames = ru64(h, smgr + STAGE_TIMER_FRAMES);
+        st->stage_elapsed_real = ru64(h, smgr + STAGE_ELAPSED_REAL);
+        st->stage_clock_frames = ru64(h, smgr + STAGE_CLOCK_FRAMES);
+        if (st->cached_smgr_ptr != smgr || st->stage_limit_mins == 0) {
+            uint32_t lm = resolve_stage_limit_mins(st, h, smgr);
+            if (lm > 0) {
+                st->stage_limit_mins = lm;
+                st->cached_smgr_ptr = smgr;
+            }
+        }
 
         uint64_t umgr = ru64(h, smgr + STAGE_UNIT_MGR_PTR);
         if (umgr) {
@@ -2158,10 +2341,62 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
                 se->x = ex;
                 se->y = ey;
             }
+
+            /* Scan ALL Stage Battle objects ([umgr + 0x1D8]..[umgr + 0x1E0], UcUI_StMiniMap @ 0x3fb0ac)
+             * for Command Posts, Garrisons/Towns/Forts, Watchtowers/Bridges/Barricades, and Collectibles! */
+            uint64_t o0 = ru64(h, umgr + 0x1D8u), o1 = ru64(h, umgr + 0x1E0u);
+            int no = (o1 >= o0 && (o1 - o0) < 0x40000ULL) ? (int)((o1 - o0) / 0x20u) : 0;
+            for (int i = 0; i < no && i < 256; ++i) {
+                uint64_t obj = ru64(h, o0 + (uint64_t)i * 0x20u + 8u);
+                if (!obj) continue;
+                uint8_t d0 = 0;
+                if (rmem(h, obj + 0x8D0u, &d0, 1) && ((d0 >> 2) & 1u)) continue; /* hidden */
+                uint32_t kind = ru32(h, obj + 0x794u);
+                if (kind < 2u || kind > 4u) continue;
+                int okx = 0, oky = 0;
+                float ox = rf32(h, obj + 0x680u, &okx);
+                float oy = rf32(h, obj + 0x688u, &oky);
+                if (!okx || !oky || !isfinite(ox) || !isfinite(oy) || fabsf(ox) > 50000.0f || fabsf(oy) > 50000.0f)
+                    continue;
+
+                if (kind == 2u) {
+                    /* Garrison / Command Post / Town / Fort / Watchtower / Bridge / Siege Weapon */
+                    uint32_t fac = ru32(h, obj + 0x798u); /* 1=Player, 2=Ally, 3/4=Enemy, 0=Neutral */
+                    uint8_t f920 = 0;
+                    rmem(h, obj + 0x920u, &f920, 1);
+                    int is_hq = (f920 & 1u) != 0;
+                    if (fac == 1u || fac == 2u) {
+                        if (is_hq) add_mappin_r(st->bat_hq_a, &st->bat_hq_a_cnt, MAX_BAT_HQ, ox, oy, 20.0f);
+                        else add_mappin_r(st->bat_base_a, &st->bat_base_a_cnt, MAX_BAT_BASE, ox, oy, 25.0f);
+                    } else if (fac == 3u || fac == 4u) {
+                        if (is_hq) add_mappin_r(st->bat_hq_e, &st->bat_hq_e_cnt, MAX_BAT_HQ, ox, oy, 20.0f);
+                        else add_mappin_r(st->bat_base_e, &st->bat_base_e_cnt, MAX_BAT_BASE, ox, oy, 25.0f);
+                    } else {
+                        add_mappin_r(st->bat_struct, &st->bat_struct_cnt, MAX_BAT_STRUCT, ox, oy, 25.0f);
+                    }
+                } else if (kind == 3u) {
+                    /* Stage Collectibles / Items / Treasure Chests */
+                    uint32_t itype = ru32(h, obj + 0x9A0u);
+                    if (itype == 1u || itype == 2u || itype == 4u) {
+                        add_mappin_r(st->bat_col, &st->bat_col_cnt, MAX_BAT_COL, ox, oy, 20.0f);
+                    }
+                } else if (kind == 4u) {
+                    /* Barricades / Gimmicks / Obstacles / Traps */
+                    uint32_t gsub = ru32(h, obj + 0x928u);
+                    if (gsub != 2u) {
+                        add_mappin_r(st->bat_struct, &st->bat_struct_cnt, MAX_BAT_STRUCT, ox, oy, 25.0f);
+                    }
+                }
+            }
         }
     } else {
         st->valor_pts = 0;
         st->valor_gauge = 0;
+        st->stage_timer_frames = 0;
+        st->stage_clock_frames = 0;
+        st->stage_elapsed_real = 0;
+        st->stage_limit_mins = 0;
+        st->cached_smgr_ptr = 0;
         st->stage_player_units = 0;
         st->stage_enemy_units = 0;
     }
@@ -2212,14 +2447,14 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
     pub_s(h, "hdr.spoiler_pill", st->hide_spoilers ? "Spoilers: Off" : "Spoilers: On");
 
     if (st->in_stage) {
-        int smin = (int)((st->stage_timer_frames / 3600ULL) % 60ULL);
-        int shr = (int)(st->stage_timer_frames / 216000ULL);
-        pub_sf(h, "hdr.status", "Stage Battle  ·  Valor %u/10 (%u%%)  ·  Time %02d:%02d  ·  %d Ally vs %d Enemy",
-               (unsigned)st->valor_pts, (unsigned)st->valor_gauge, shr, smin,
+        char clk[24];
+        format_stage_clock(st, clk, sizeof(clk));
+        pub_sf(h, "hdr.status", "Stage Battle  ·  Valor %u/10 (%u%%)  ·  Time %s  ·  %d Ally vs %d Enemy",
+               (unsigned)st->valor_pts, (unsigned)st->valor_gauge, clk,
                st->stage_player_units, st->stage_enemy_units);
         pub_sf(h, "ov.mode_title", "Live Stage Battle  ·  Valor %u/10", (unsigned)st->valor_pts);
-        pub_sf(h, "ov.mode_sub", "Gauge %u%%  ·  Timer %02d:%02d  ·  Units: %d Ally vs %d Enemy",
-               (unsigned)st->valor_gauge, shr, smin, st->stage_player_units, st->stage_enemy_units);
+        pub_sf(h, "ov.mode_sub", "Gauge %u%%  ·  Time %s  ·  Units: %d Ally vs %d Enemy",
+               (unsigned)st->valor_gauge, clk, st->stage_player_units, st->stage_enemy_units);
     } else {
         if (st->has_pos) {
             pub_sf(h, "hdr.status", "%s  ·  %02d:%02d %s  ·  Pos (%.0f, %.0f)",

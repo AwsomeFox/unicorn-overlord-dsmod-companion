@@ -156,6 +156,42 @@ def draw_pin_collect(s: int = 38) -> None:
     img.save(OUT / "pin_collect.png", optimize=True)
 
 
+def draw_pin_bat_hq(filename: str, fill_rgb: tuple[int, int, int], s: int = 48) -> None:
+    """Command Post / HQ crown badge for Stage Battle maps (Ally blue / Enemy crimson)."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.ellipse((3, 3, s - 3, s - 3), fill=(*fill_rgb, 255), outline=(255, 232, 128, 255), width=3)
+    # Gold crown silhouette inside
+    crown = [(11, 31), (11, 18), (18, 23), (24, 13), (30, 23), (37, 18), (37, 31)]
+    d.polygon(crown, fill=(255, 224, 96, 255), outline=(28, 18, 6, 255))
+    d.rectangle((12, 31, 36, 35), fill=(255, 240, 170, 255))
+    img.save(OUT / filename, optimize=True)
+
+
+def draw_pin_bat_base(filename: str, fill_rgb: tuple[int, int, int], s: int = 42) -> None:
+    """Faction-colored garrison/town/fort/tower battlement badge for Stage Battle maps."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.rounded_rectangle((3, 3, s - 3, s - 3), radius=7, fill=(*fill_rgb, 255), outline=(245, 248, 255, 255), width=2)
+    d.rectangle((10, 18, 32, 32), fill=(245, 248, 255, 255))
+    for bx in (10, 18, 26):
+        d.rectangle((bx, 11, bx + 5, 18), fill=(245, 248, 255, 255))
+    d.rectangle((18, 24, 24, 32), fill=(*fill_rgb, 255))
+    img.save(OUT / filename, optimize=True)
+
+
+def draw_pin_bat_struct(s: int = 40) -> None:
+    """Amber/steel structure & obstacle badge for neutral garrisons, towers, bridges & barricades."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    c = s // 2
+    pts = [(c, 4), (s - 4, c), (c, s - 4), (4, c)]
+    d.polygon(pts, fill=(196, 152, 72, 255))
+    d.line(pts + [pts[0]], fill=(255, 244, 212, 255), width=2)
+    d.rectangle((c - 5, c - 5, c + 5, c + 5), fill=(42, 34, 24, 255))
+    img.save(OUT / "pin_bat_struct.png", optimize=True)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     draw_pin_player()
@@ -169,10 +205,17 @@ def main() -> None:
     draw_pin_fort()
     draw_pin_task()
     draw_pin_collect()
+    draw_pin_bat_hq("pin_bat_hq_ally.png", (36, 126, 232))
+    draw_pin_bat_hq("pin_bat_hq_enemy.png", (212, 42, 54))
+    draw_pin_bat_base("pin_bat_base_ally.png", (44, 138, 238))
+    draw_pin_bat_base("pin_bat_base_enemy.png", (204, 48, 58))
+    draw_pin_bat_struct()
     for name in (
         "pin_player.png", "pin_rapport.png", "pin_ally.png", "pin_enemy.png",
         "pin_pinned_quest.png", "pin_quest.png", "pin_delivery.png",
         "pin_town.png", "pin_fort.png", "pin_task.png", "pin_collect.png",
+        "pin_bat_hq_ally.png", "pin_bat_hq_enemy.png",
+        "pin_bat_base_ally.png", "pin_bat_base_enemy.png", "pin_bat_struct.png",
     ):
         p = OUT / name
         print(f"Wrote {p} ({p.stat().st_size} bytes)")
