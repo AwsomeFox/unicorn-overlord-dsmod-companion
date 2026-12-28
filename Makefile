@@ -65,7 +65,7 @@ package: manifest android
 		--module android-arm64-v8a=$(ANDROID_SO) \
 		--abi 1 \
 		--build-id $(BUILD_ID) \
-		--min-runtime 17
+		--min-runtime 18
 	cd $(DIST_DIR) && $(SHA256_CMD) $(TITLE_ID).dsmod.zip > $(TITLE_ID).dsmod.zip.sha256
 
 clean:

@@ -213,12 +213,12 @@ static const char *const UO_RANK_LETTER[6] = {"E", "D", "C", "B", "A", "S"};
 static const uint32_t UO_RANK_NEXT[6] = {120, 450, 1750, 3000, 5000, 5000};
 static const uint32_t UO_RANK_PREV[6] = {0, 120, 450, 1750, 3000, 5000};
 static const char *const UO_RANK_UNLOCK[6] = {
-    "NEXT D 120: 3-UNIT SQUADS AND FORTS",
-    "NEXT C 450: 4-UNIT SQUADS AND MERCS",
-    "NEXT B 1,750: CLASS PROMOTION +1 AP/+1 PP",
-    "NEXT A 3,000: 5-UNIT SQUAD EXPANSION",
-    "NEXT S 5,000: MAX RENOWN AND COLISEUM",
-    "MAX RENOWN RANK S REACHED."
+    "Next D (120): 3-unit squads & forts",
+    "Next C (450): 4-unit squads & mercs",
+    "Next B (1,750): Promotions (+1 AP/+1 PP)",
+    "Next A (3,000): 5-unit squad expansion",
+    "Next S (5,000): Max Renown & Coliseum",
+    "Max Renown Rank S reached!"
 };
 
 #endif /* UO_DATA_H */
