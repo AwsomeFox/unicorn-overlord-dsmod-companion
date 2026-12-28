@@ -17,6 +17,7 @@
 #endif
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -363,6 +364,145 @@ static int uo_load_cpk_ftx_rgba(const EdenDsmodHostApi *h, const char *cpk_name,
     *out_h = ht;
     *out_rgba = rgba;
     return 1;
+}
+
+/* Load a Vanillaware CharaImg bust portrait (1024x1024 BC7 tex[0]) cropped to
+ * head-and-shoulders [192..832, 64..704] and 4x4 alpha-weighted box-downsampled
+ * directly to crisp 160x160 RGBA8 (100 KB). Searches UnicornPatch.CPK first,
+ * then Unicorn.CPK. Thread-safe with zero shared mutable state. */
+static int uo_load_portrait_from_cpk(const EdenDsmodHostApi *h, const char *cpk_name,
+                                     const char *file_name,
+                                     uint32_t *out_w, uint32_t *out_h, uint8_t **out_rgba) {
+    if (!h || !h->read_romfs) return 0;
+
+    uint8_t chdr[0x800];
+    if (h->read_romfs(h->userdata, cpk_name, 0, chdr, sizeof(chdr)) < 0x100) return 0;
+    if (memcmp(chdr, "CPK ", 4) != 0) return 0;
+    uint64_t hdr_utf_sz = uo_le64(chdr + 8);
+    if (hdr_utf_sz < 48 || hdr_utf_sz > sizeof(chdr) - 0x10) return 0;
+
+    uint64_t toc_off = 0, toc_sz = 0;
+    if (!uo_cpk_parse_header(chdr + 0x10, (size_t)hdr_utf_sz, &toc_off, &toc_sz)) return 0;
+
+    uint8_t *toc = (uint8_t *)malloc((size_t)toc_sz);
+    if (!toc) return 0;
+    if (h->read_romfs(h->userdata, cpk_name, toc_off, toc, (size_t)toc_sz) < toc_sz ||
+        memcmp(toc, "TOC ", 4) != 0) {
+        free(toc);
+        return 0;
+    }
+    uint64_t rel_off = 0, fsz = 0;
+    int found = uo_cpk_find_in_toc(toc + 0x10, (size_t)(toc_sz - 0x10), "CharaImg", file_name, &rel_off, &fsz);
+    free(toc);
+    if (!found || fsz == 0 || fsz > (8u << 20)) return 0;
+
+    uint8_t *raw = (uint8_t *)malloc((size_t)fsz);
+    if (!raw) return 0;
+    if (h->read_romfs(h->userdata, cpk_name, toc_off + rel_off, raw, (size_t)fsz) < fsz) {
+        free(raw);
+        return 0;
+    }
+
+    uint8_t *dec = raw;
+    size_t dec_sz = (size_t)fsz;
+    if (fsz >= 16 && memcmp(raw, "CRILAYLA", 8) == 0) {
+        dec = uo_decompress_crilayla(raw, (size_t)fsz, &dec_sz);
+        free(raw);
+        if (!dec) return 0;
+    }
+
+    size_t tex_off = 0;
+    for (size_t p = 0; p + 0x100 <= dec_sz && p <= 0x1000; p += 16) {
+        if (memcmp(dec + p, ".tex", 4) == 0) { tex_off = p; break; }
+    }
+    if (!tex_off) { free(dec); return 0; }
+
+    uint32_t fmt = uo_le32(dec + tex_off + 0x04);
+    uint32_t w = uo_le32(dec + tex_off + 0x0C);
+    uint32_t ht = uo_le32(dec + tex_off + 0x10);
+    uint32_t data_rel = uo_le32(dec + tex_off + 0x1C);
+    uint32_t data_sz = uo_le32(dec + tex_off + 0x20);
+    if (fmt != 0x4Du || w < 256 || ht < 256 || w > 4096 || ht > 4096 ||
+        tex_off + data_rel + data_sz > dec_sz) {
+        free(dec);
+        return 0;
+    }
+
+    const uint8_t *pix = dec + tex_off + data_rel;
+    uint32_t bw = (w + 3u) / 4u;
+    uint32_t bh = (ht + 3u) / 4u;
+    uint32_t w_bytes = bw * 16u;
+    uint32_t gob_w = (w_bytes + 63u) / 64u;
+
+    uint32_t bh_gobs = 16u;
+    for (uint32_t cand = 16u; cand >= 1u; cand >>= 1) {
+        uint32_t blocks_y = (bh + (8u * cand) - 1u) / (8u * cand);
+        if (blocks_y * gob_w * cand * 512u == data_sz) { bh_gobs = cand; break; }
+        if (cand == 1u) break;
+    }
+
+    /* Bust crop window in BC7 block coordinates (for 1024x1024: bx 48..208, by 16..176 -> 160x160) */
+    uint32_t bx0 = (w >= 1024u) ? 48u : 0u;
+    uint32_t by0 = (ht >= 1024u) ? 16u : 0u;
+    uint32_t out_s = (w >= 1024u && ht >= 1024u) ? 160u : (bw < bh ? bw : bh);
+    if (bx0 + out_s > bw) out_s = bw - bx0;
+    if (by0 + out_s > bh) out_s = bh - by0;
+
+    uint8_t *rgba = (uint8_t *)malloc((size_t)out_s * out_s * 4u);
+    if (!rgba) { free(dec); return 0; }
+
+    for (uint32_t oy = 0; oy < out_s; ++oy) {
+        uint32_t by = by0 + oy;
+        for (uint32_t ox = 0; ox < out_s; ++ox) {
+            uint32_t bx = bx0 + ox;
+            uint32_t off = uo_tegra_offset(bx * 16u, by, w_bytes, bh_gobs);
+            uint8_t *dst = rgba + ((size_t)oy * out_s + ox) * 4u;
+            if (off + 16u > data_sz) {
+                dst[0] = dst[1] = dst[2] = dst[3] = 0;
+                continue;
+            }
+            uint8_t blk[64];
+            bcdec_bc7(pix + off, blk, 16);
+            uint32_t sr = 0, sg = 0, sb = 0, sa = 0;
+            for (int p = 0; p < 16; ++p) {
+                uint32_t a = blk[p * 4 + 3];
+                sr += (uint32_t)blk[p * 4 + 0] * a;
+                sg += (uint32_t)blk[p * 4 + 1] * a;
+                sb += (uint32_t)blk[p * 4 + 2] * a;
+                sa += a;
+            }
+            if (sa > 0) {
+                dst[0] = (uint8_t)((sr + (sa >> 1)) / sa);
+                dst[1] = (uint8_t)((sg + (sa >> 1)) / sa);
+                dst[2] = (uint8_t)((sb + (sa >> 1)) / sa);
+                dst[3] = (uint8_t)((sa + 8u) >> 4);
+            } else {
+                dst[0] = dst[1] = dst[2] = dst[3] = 0;
+            }
+        }
+    }
+
+    free(dec);
+    *out_w = out_s;
+    *out_h = out_s;
+    *out_rgba = rgba;
+    return 1;
+}
+
+static int uo_load_cpk_portrait_rgba(const EdenDsmodHostApi *h, const char *code,
+                                     uint32_t *out_w, uint32_t *out_h, uint8_t **out_rgba) {
+    if (!code || strncmp(code, "CharaImg", 8) != 0) return 0;
+    size_t len = strlen(code);
+    if (len < 10 || len > 20) return 0;
+    for (size_t i = 0; i < len; ++i) {
+        char c = code[i];
+        if (!((c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_'))
+            return 0;
+    }
+    char fname[32];
+    snprintf(fname, sizeof(fname), "%s.ftx", code);
+    if (uo_load_portrait_from_cpk(h, "UnicornPatch.CPK", fname, out_w, out_h, out_rgba)) return 1;
+    return uo_load_portrait_from_cpk(h, "Unicorn.CPK", fname, out_w, out_h, out_rgba);
 }
 
 #endif /* UO_CPK_H */

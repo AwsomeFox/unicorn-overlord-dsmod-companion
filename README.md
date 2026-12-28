@@ -2,7 +2,7 @@
 
 A live, read-only second-screen companion package for **Unicorn Overlord** (`010069401ADB8000`, Western v1.05) designed for **Peanuts Native** and **Eden Duo** on dual-screen Android handhelds such as the **AYN Thor**.
 
-> **Status: Alpha (`v0.1.0-alpha.3`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
+> **Status: Alpha (`v0.1.0-alpha.4`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
 
 ## Supported Game Version
 
@@ -17,6 +17,7 @@ A live, read-only second-screen companion package for **Unicorn Overlord** (`010
 ## Features
 
 - **Crisp Anti-Aliased Typography:** Ships a custom Inter SemiBold (SIL OFL 1.1) MFNT font atlas (`font.mfnt` + `font.png`) sized for effortless glance readability on handheld OLEDs.
+- **Live Hand-Painted Character Portraits (Decoded at Runtime):** Decodes Unicorn Overlord's own hand-painted Vanillaware bust portraits (`CharaImg/CharaImg*.ftx`) for all **62 unique playable heroes** directly from your own `romfs:/UnicornPatch.CPK` / `Unicorn.CPK` (4×4 supersampled on the fly to crisp `160×160` RGBA8) — displayed across **Home**, **Battle** squad cards, **Squads** 3×2 formation slots, **Allies** roster rows & detail card, and **Rapport** dual-portrait bond pairs (automatically hidden for unrecruited heroes when Spoiler Shield is ON).
 - **Actual Hand-Painted In-Game Map (Decoded Live at Runtime):** Dedicated full-screen **Map** tab (plus split-screen **Battle** minimap) with touch pan, pinch zoom, and Recenter — decoding Unicorn Overlord's own hand-painted `GUI/Minimap_BG.ftx` (1920×1080 BC7) directly at runtime from your own `romfs:/Unicorn.CPK` with pixel-exact engine coordinates. Shows your live moving beacon and emerald pins for **Ready Rapport conversations** in the Overworld, and automatically switches to live deployed **Ally shields** and **Enemy diamonds** with HP bars during Stage Battles.
 - **Hide Top-Screen Minimap (Optional):** Configurable in Settings (`Off` / `Map Tab` / `Map + Battle`) to cleanly hide the entire top-right Overworld minimap container (map, wooden frame, and sun/moon clock dial — no leftover black box) and Stage Battle minimap while the bottom-screen map is open, restoring them automatically when you switch tabs.
 - **Persistent Top Header:** Live Gold, Honors, Renown rank & points, Divine Shards, current region / in-game clock / `(X, Y)` overworld coordinates (or live Stage Battle Valor, Gauge %, Timer, and Ally vs. Enemy unit count), plus a quick Spoiler Shield toggle.
@@ -63,7 +64,7 @@ make macos
 
 ## No Copyrighted Game Assets
 
-This repository and its `.dsmod.zip` releases contain **zero copyrighted game assets, ROM files, decryption keys, firmware, or extracted game data**. All class definitions, Rapport conversation definitions, quest metadata, and the in-game map texture (`GUI/Minimap_BG.ftx`) are read directly from the user's own running game memory and `romfs:/Unicorn.CPK` at runtime.
+This repository and its `.dsmod.zip` releases contain **zero copyrighted game assets, ROM files, decryption keys, firmware, or extracted game data**. All class definitions, Rapport conversation definitions, quest metadata, the in-game map texture (`GUI/Minimap_BG.ftx`), and character portraits (`CharaImg/CharaImg*.ftx`) are read directly from the user's own running game memory and `romfs` CPKs at runtime.
 
 ## Credits & License
 

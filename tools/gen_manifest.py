@@ -105,6 +105,26 @@ def bar(x, y, w, h, bind, max_val=100, color=COL_GOLD, bg=BG_EMPTY, frame=2, **k
     return d
 
 
+def image(x, y, w, h, src_bind, need_bind=None, **kw):
+    d = {
+        "type": "image",
+        "rect": [x, y, w, h],
+        "src_bind": src_bind,
+    }
+    if need_bind:
+        d["need_bind"] = need_bind
+    d.update(kw)
+    return d
+
+
+def portrait_box(x, y, size, src_bind, need_bind, border=COL_GOLD_D):
+    """Gold-framed character portrait widget pair (background frame + live image)."""
+    return [
+        rect(x, y, size, size, bg=BG_EMPTY, color=border, frame=2, need_bind=need_bind),
+        image(x + 2, y + 2, size - 4, size - 4, src_bind=src_bind, need_bind=need_bind),
+    ]
+
+
 def header_widgets():
     """Persistent top telemetry bar (y = 0..118) — big readable Inter typography."""
     return [
@@ -195,13 +215,14 @@ def build_waiting_page():
 def build_overview_page():
     w = header_widgets()
     w += [
-        # Top Mode / Overworld / Stage Card
+        # Top Mode / Overworld / Stage Card with Protagonist Portrait
         rect(18, 130, 1204, 154, bg=BG_CARD, color=COL_GOLD_D, frame=2),
-        label(38, 146, 1164, 38, bind_text="ov.mode_title", scale=6, color=COL_GOLD, min_scale=4),
-        label(38, 196, 1164, 30, bind_text="ov.mode_sub", scale=5, color=COL_TEXT, min_scale=3),
-        label(38, 240, 150, 30, "Valor:", scale=5, color=COL_BLUE, need_bind="in_stage", fit=False),
-        bar(180, 242, 500, 28, bind="valor", max_val=10, color=COL_BLUE, bg=BG_EMPTY, frame=2, need_bind="in_stage"),
-        btn(706, 232, 494, 44, "Open Live Battle HUD ->", "go_battle", bg=BG_BTN_ACT, color=COL_GOLD, scale=4, border=2, need_bind="in_stage"),
+        *portrait_box(32, 145, 124, "ov.img", "ov.has_img", border=COL_GOLD),
+        label(172, 146, 1030, 38, bind_text="ov.mode_title", scale=6, color=COL_GOLD, min_scale=4),
+        label(172, 196, 1030, 30, bind_text="ov.mode_sub", scale=5, color=COL_TEXT, min_scale=3),
+        label(172, 240, 136, 30, "Valor:", scale=5, color=COL_BLUE, need_bind="in_stage", fit=False),
+        bar(310, 242, 410, 28, bind="valor", max_val=10, color=COL_BLUE, bg=BG_EMPTY, frame=2, need_bind="in_stage"),
+        btn(740, 232, 460, 44, "Open Live Battle HUD ->", "go_battle", bg=BG_BTN_ACT, color=COL_GOLD, scale=4, border=2, need_bind="in_stage"),
 
         # Renown Progress Card
         rect(18, 298, 1204, 130, bg=BG_CARD, color=COL_BORDER, frame=2),
@@ -325,16 +346,17 @@ def build_battle_page():
         btn(1114, 274, 108, 44, ">", "battle_next", bg=BG_BTN, color=COL_TEXT, scale=5, border=2),
     ]
 
-    # Right Pane: 4 Roomy Live Deployed Squad Cards (y = 326..838)
+    # Right Pane: 4 Roomy Live Deployed Squad Cards with Leader Portraits (y = 326..838)
     for r in range(4):
         y = 326 + r * 130
         w += [
             rect(630, y, 592, 120, bg=BG_SLOT, color=COL_BORDER, frame=2),
-            label(648, y + 10, 360, 34, bind_text=f"bat.u{r}.name", scale=5, color=COL_GOLD, min_scale=4),
-            label(1018, y + 12, 186, 30, bind_text=f"bat.u{r}.stam", scale=4, color=COL_AMBER, align="right", min_scale=3),
-            bar(648, y + 52, 556, 24, bind=f"bat.u{r}.hp", max_val=100, max_bind=f"bat.u{r}.hp_max",
+            *portrait_box(640, y + 12, 96, f"bat.u{r}.img", f"bat.u{r}.has_img", border=COL_GOLD_D),
+            label(748, y + 10, 274, 34, bind_text=f"bat.u{r}.name", scale=5, color=COL_GOLD, min_scale=3),
+            label(1026, y + 12, 178, 30, bind_text=f"bat.u{r}.stam", scale=4, color=COL_AMBER, align="right", min_scale=3),
+            bar(748, y + 52, 456, 24, bind=f"bat.u{r}.hp", max_val=100, max_bind=f"bat.u{r}.hp_max",
                 color=COL_GREEN, bg=BG_EMPTY, frame=2, need_bind=f"bat.u{r}.show"),
-            label(648, y + 84, 556, 28, bind_text=f"bat.u{r}.hp_txt", scale=4, color=COL_TEXT, min_scale=3),
+            label(748, y + 84, 456, 28, bind_text=f"bat.u{r}.hp_txt", scale=4, color=COL_TEXT, min_scale=3),
         ]
 
     # Bottom Battle Quick-Reference Strip (y = 852..978)
@@ -365,17 +387,18 @@ def build_squads_page():
         btn(948, 194, 274, 86, "Counters", "sq_view_toggle", bg=BG_BTN_ACT, color=COL_AMBER, scale=5, border=2),
     ]
 
-    # View 0: 3x2 Formation Grid (y = 290..692)
+    # View 0: 3x2 Formation Grid with Character Portraits (y = 290..692)
     w.append(label(22, 290, 900, 26, "Front Row  ·  Takes melee & shields the back", scale=4, color=COL_BLUE, hide_bind="sq.view", hide_eq=1))
     for k in range(3):
         x = 18 + k * 406
         y = 324
         w += [
             rect(x, y, 392, 152, bg=BG_SLOT, color=COL_BORDER, frame=2, hide_bind="sq.view", hide_eq=1),
-            label(x + 14, y + 14, 268, 34, bind_text=f"sq.slot{k}.name", scale=5, color=COL_GOLD, hide_bind="sq.view", hide_eq=1, min_scale=3),
-            label(x + 286, y + 16, 92, 28, bind_text=f"sq.slot{k}.role", scale=4, color=COL_GREEN, align="right", hide_bind="sq.view", hide_eq=1, min_scale=3),
-            label(x + 14, y + 60, 364, 32, bind_text=f"sq.slot{k}.cls", scale=5, color=COL_TEXT, hide_bind="sq.view", hide_eq=1, min_scale=3),
-            label(x + 14, y + 106, 364, 28, bind_text=f"sq.slot{k}.stat", scale=4, color=COL_MUTED, hide_bind="sq.view", hide_eq=1, min_scale=3),
+            *portrait_box(x + 10, y + 20, 108, f"sq.slot{k}.img", f"sq.slot{k}.show_img", border=COL_GOLD_D),
+            label(x + 128, y + 14, 178, 34, bind_text=f"sq.slot{k}.name", scale=5, color=COL_GOLD, hide_bind="sq.view", hide_eq=1, min_scale=3),
+            label(x + 308, y + 16, 72, 28, bind_text=f"sq.slot{k}.role", scale=4, color=COL_GREEN, align="right", hide_bind="sq.view", hide_eq=1, min_scale=3),
+            label(x + 128, y + 58, 252, 32, bind_text=f"sq.slot{k}.cls", scale=5, color=COL_TEXT, hide_bind="sq.view", hide_eq=1, min_scale=3),
+            label(x + 128, y + 104, 252, 28, bind_text=f"sq.slot{k}.stat", scale=4, color=COL_MUTED, hide_bind="sq.view", hide_eq=1, min_scale=3),
         ]
 
     w.append(label(22, 488, 900, 26, "Back Row  ·  Support, Magic & Ranged", scale=4, color=COL_GOLD, hide_bind="sq.view", hide_eq=1))
@@ -384,10 +407,11 @@ def build_squads_page():
         y = 522
         w += [
             rect(x, y, 392, 152, bg=BG_SLOT, color=COL_BORDER, frame=2, hide_bind="sq.view", hide_eq=1),
-            label(x + 14, y + 14, 268, 34, bind_text=f"sq.slot{k}.name", scale=5, color=COL_GOLD, hide_bind="sq.view", hide_eq=1, min_scale=3),
-            label(x + 286, y + 16, 92, 28, bind_text=f"sq.slot{k}.role", scale=4, color=COL_BLUE, align="right", hide_bind="sq.view", hide_eq=1, min_scale=3),
-            label(x + 14, y + 60, 364, 32, bind_text=f"sq.slot{k}.cls", scale=5, color=COL_TEXT, hide_bind="sq.view", hide_eq=1, min_scale=3),
-            label(x + 14, y + 106, 364, 28, bind_text=f"sq.slot{k}.stat", scale=4, color=COL_MUTED, hide_bind="sq.view", hide_eq=1, min_scale=3),
+            *portrait_box(x + 10, y + 20, 108, f"sq.slot{k}.img", f"sq.slot{k}.show_img", border=COL_GOLD_D),
+            label(x + 128, y + 14, 178, 34, bind_text=f"sq.slot{k}.name", scale=5, color=COL_GOLD, hide_bind="sq.view", hide_eq=1, min_scale=3),
+            label(x + 308, y + 16, 72, 28, bind_text=f"sq.slot{k}.role", scale=4, color=COL_BLUE, align="right", hide_bind="sq.view", hide_eq=1, min_scale=3),
+            label(x + 128, y + 58, 252, 32, bind_text=f"sq.slot{k}.cls", scale=5, color=COL_TEXT, hide_bind="sq.view", hide_eq=1, min_scale=3),
+            label(x + 128, y + 104, 252, 28, bind_text=f"sq.slot{k}.stat", scale=4, color=COL_MUTED, hide_bind="sq.view", hide_eq=1, min_scale=3),
         ]
 
     # Live Battle Arrangement & Synergy Advisor (y = 690..978)
@@ -445,20 +469,22 @@ def build_allies_page():
         label(890, 196, 314, 52, bind_text="ally.page_txt", scale=4, color=COL_BLUE, align="right", min_scale=3, center_h=True),
     ]
 
-    # 6 Roomy Tap-to-Select Rows (y = 258..738)
+    # 6 Roomy Tap-to-Select Rows with Mini Portraits (y = 258..738)
     for r in range(6):
         y = 258 + r * 80
         w += [
             btn(18, y, 1204, 72, "", f"ally_sel_{r}", bg=BG_SLOT, color=COL_TEXT, scale=4, border=1),
-            label(36, y, 760, 72, bind_text=f"ally.r{r}.l", scale=5, color=COL_TEXT, min_scale=3, center_h=True),
-            label(808, y, 396, 72, bind_text=f"ally.r{r}.r", scale=4, color=COL_GOLD, align="right", min_scale=3, center_h=True),
+            *portrait_box(26, y + 7, 58, f"ally.r{r}.img", f"ally.r{r}.has_img", border=COL_BORDER),
+            label(96, y, 704, 72, bind_text=f"ally.r{r}.l", scale=5, color=COL_TEXT, min_scale=3, center_h=True),
+            label(810, y, 394, 72, bind_text=f"ally.r{r}.r", scale=4, color=COL_GOLD, align="right", min_scale=3, center_h=True),
         ]
 
-    # Selected Ally Detail Card + Paging (y = 750..978)
+    # Selected Ally Detail Card with Large Framed Bust Portrait + Paging (y = 750..978)
     w += [
         rect(18, 750, 926, 228, bg=BG_CARD, color=COL_GOLD_D, frame=2),
-        label(36, 766, 890, 36, bind_text="ally.detail_title", scale=5, color=COL_GOLD, min_scale=3),
-        label(36, 814, 890, 148, bind_text="ally.detail_body", scale=5, color=COL_TEXT, wrap=True, max_lines=3, fit=False),
+        *portrait_box(34, 770, 188, "ally.detail_img", "ally.detail_has_img", border=COL_GOLD),
+        label(238, 766, 690, 36, bind_text="ally.detail_title", scale=5, color=COL_GOLD, min_scale=3),
+        label(238, 814, 690, 148, bind_text="ally.detail_body", scale=5, color=COL_TEXT, wrap=True, max_lines=3, fit=False),
 
         btn(960, 750, 262, 108, "< Prev Page", "ally_prev", bg=BG_BTN, color=COL_TEXT, scale=5, border=2),
         btn(960, 870, 262, 108, "Next Page >", "ally_next", bg=BG_BTN, color=COL_TEXT, scale=5, border=2),
@@ -485,12 +511,14 @@ def build_rapport_page():
         label(916, 196, 288, 52, bind_text="rap.page_txt", scale=4, color=COL_BLUE, align="right", min_scale=3, center_h=True),
     ]
 
-    # 6 Roomy Bond Rows (y = 258..738)
+    # 6 Roomy Bond Rows with Dual Character Portraits (y = 258..738)
     for r in range(6):
         y = 258 + r * 80
         w += [
             rect(18, y, 1204, 72, bg=BG_SLOT, color=COL_BORDER, frame=1),
-            label(36, y, 680, 72, bind_text=f"rap.r{r}.l", scale=5, color=COL_TEXT, min_scale=3, center_h=True),
+            *portrait_box(26, y + 7, 58, f"rap.r{r}.img_a", f"rap.r{r}.has_a", border=COL_GREEN),
+            *portrait_box(90, y + 7, 58, f"rap.r{r}.img_b", f"rap.r{r}.has_b", border=COL_GREEN),
+            label(162, y, 554, 72, bind_text=f"rap.r{r}.l", scale=5, color=COL_TEXT, min_scale=3, center_h=True),
             label(726, y, 478, 72, bind_text=f"rap.r{r}.r", scale=5, color=COL_GREEN, align="right", min_scale=3, center_h=True),
         ]
 

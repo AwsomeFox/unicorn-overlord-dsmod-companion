@@ -20,6 +20,7 @@
 /* Verified v1.05 (C841FFE2717FF03A) main-relative offsets */
 enum {
     OFF_CLASS_TABLE     = 0x00D2DFC8u, /* .rodata, stride 0x58, 75 entries */
+    OFF_CHARA_IMG_TABLE = 0x0276DD98u, /* .data, stride 0x48, indexed by name_id -> "CharaImgXXX" */
     OFF_RAPPORT_CONVS   = 0x027F7CD8u, /* .data, stride 0x28, 376 entries */
     OFF_QUEST_TABLE     = 0x028039A0u, /* .data, stride 0x40, 187 entries */
     OFF_SAVE_MGR_PTR    = 0x028FE100u, /* .bss -> [+0xF8] = SAVE_BUF */
@@ -55,6 +56,7 @@ enum {
     MAX_MAP_RAPPORT     = 16,
     MAX_CONVS           = 380,
     MAX_QUESTS          = 188,
+    MAX_CHARA_IMGS      = 256,
     MAX_BOND_PAIRS      = 512,
     ALLY_ROWS           = 6,
     RAPPORT_ROWS        = 6,
@@ -140,6 +142,7 @@ typedef struct StageUnit {
     float x;
     float y;
     uint8_t has_pos;
+    uint16_t leader_name_id;
     char name[32];
 } StageUnit;
 
@@ -158,6 +161,7 @@ typedef struct UoState {
     int conv_count;
     QuestDef quests[MAX_QUESTS];
     int quest_def_count;
+    char chara_img[MAX_CHARA_IMGS][20]; /* indexed by name_id -> "CharaImgALN" */
 
     /* Live telemetry */
     int in_game;
@@ -430,8 +434,35 @@ static void load_static_tables(UoState *st, const EdenDsmodHostApi *h, int64_t r
         st->quest_def_count++;
     }
 
+    /* 4. Character Portrait Asset table (.data @ 0x276DD98, stride 0x48, indexed by name_id) */
+    uint64_t cimg_base = data_addr(h, OFF_CHARA_IMG_TABLE, reloc);
+    for (int nid = 1; nid < MAX_CHARA_IMGS; ++nid) {
+        uint64_t sptr = ru64(h, cimg_base + (uint64_t)nid * 0x48u);
+        if (sptr > 0 && sptr < 0x4000000ULL) sptr += h->main_base;
+        if (sptr >= 0x10000000ULL) {
+            char tmp[20];
+            memset(tmp, 0, sizeof(tmp));
+            if (rmem(h, sptr, tmp, sizeof(tmp) - 1) && strncmp(tmp, "CharaImg", 8) == 0) {
+                tmp[sizeof(tmp) - 1] = '\0';
+                memcpy(st->chara_img[nid], tmp, sizeof(tmp));
+            }
+        }
+    }
+
     if (st->quests[1].code[0] != '\0') {
         st->tables_loaded = 1;
+    }
+}
+
+static void pub_portrait(const UoState *st, const EdenDsmodHostApi *h,
+                         const char *k_img, const char *k_has,
+                         uint16_t name_id, int allow) {
+    if (allow && name_id > 0 && name_id < MAX_CHARA_IMGS && st->chara_img[name_id][0]) {
+        pub_sf(h, k_img, "module:uo/portrait/%s", st->chara_img[name_id]);
+        pub_i(h, k_has, 1);
+    } else {
+        pub_s(h, k_img, "");
+        pub_i(h, k_has, 0);
     }
 }
 
@@ -750,12 +781,14 @@ static void publish_squad_page(UoState *st, const EdenDsmodHostApi *h) {
     int leader_cav = 0, leader_fly = 0, leader_assist = 0;
 
     for (int k = 0; k < 6; ++k) {
-        char kn[32], kc[32], ks[32], kr[32], kf[32];
+        char kn[32], kc[32], ks[32], kr[32], kf[32], ki[32], ksh[32];
         snprintf(kn, sizeof(kn), "sq.slot%d.name", k);
         snprintf(kc, sizeof(kc), "sq.slot%d.cls", k);
         snprintf(ks, sizeof(ks), "sq.slot%d.stat", k);
         snprintf(kr, sizeof(kr), "sq.slot%d.role", k);
         snprintf(kf, sizeof(kf), "sq.slot%d.filled", k);
+        snprintf(ki, sizeof(ki), "sq.slot%d.img", k);
+        snprintf(ksh, sizeof(ksh), "sq.slot%d.show_img", k);
 
         int ci = sq->slot_char_idx[k];
         if (ci < 0 || ci >= st->char_count) {
@@ -764,11 +797,13 @@ static void publish_squad_page(UoState *st, const EdenDsmodHostApi *h) {
             pub_s(h, ks, "");
             pub_s(h, kr, "");
             pub_i(h, kf, 0);
+            pub_portrait(st, h, ki, ksh, 0, 0);
             continue;
         }
         const LiveChar *c = &st->chars[ci];
         int is_leader = (ci == sq->leader_char_idx);
         pub_i(h, kf, 1);
+        pub_portrait(st, h, ki, ksh, c->name_id, !st->squad_view);
         pub_sf(h, kn, "%s%s", is_leader ? "* " : "", c->name);
         pub_sf(h, kc, "%s%s", uo_class_name(c->cls), c->promoted ? " +" : "");
         pub_sf(h, ks, "Lv %u  ·  %uAP/%uPP  ·  Stam %u",
@@ -860,13 +895,15 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
         pub_sf(h, "bat.page_txt", "Units %d/%d (%d)", st->battle_page + 1, pages, n);
 
         for (int r = 0; r < BATTLE_ROWS; ++r) {
-            char kn[28], khp[28], kmax[28], kht[28], kst[28], ksh[28];
+            char kn[28], khp[28], kmax[28], kht[28], kst[28], ksh[28], ki[28], khi[28];
             snprintf(kn, sizeof(kn), "bat.u%d.name", r);
             snprintf(khp, sizeof(khp), "bat.u%d.hp", r);
             snprintf(kmax, sizeof(kmax), "bat.u%d.hp_max", r);
             snprintf(kht, sizeof(kht), "bat.u%d.hp_txt", r);
             snprintf(kst, sizeof(kst), "bat.u%d.stam", r);
             snprintf(ksh, sizeof(ksh), "bat.u%d.show", r);
+            snprintf(ki, sizeof(ki), "bat.u%d.img", r);
+            snprintf(khi, sizeof(khi), "bat.u%d.has_img", r);
 
             int idx = st->battle_page * BATTLE_ROWS + r;
             if (idx < n) {
@@ -875,6 +912,7 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
                 uint32_t chp = (u->hp <= mhp) ? u->hp : mhp;
                 int pct = (int)((chp * 100u) / mhp);
                 pub_i(h, ksh, 1);
+                pub_portrait(st, h, ki, khi, u->leader_name_id, 1);
                 pub_s(h, kn, u->name);
                 pub_i(h, khp, (int64_t)chp);
                 pub_i(h, kmax, (int64_t)mhp);
@@ -887,6 +925,7 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
                     pub_s(h, kst, "Deployed");
             } else {
                 pub_i(h, ksh, 0);
+                pub_portrait(st, h, ki, khi, 0, 0);
                 pub_s(h, kn, (r == 0 && n == 0) ? "Deploy squads from your Command Post" : "");
                 pub_i(h, khp, 0);
                 pub_i(h, kmax, 100);
@@ -912,13 +951,15 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
         pub_sf(h, "bat.page_txt", "Squads %d/%d", st->battle_page + 1, pages);
 
         for (int r = 0; r < BATTLE_ROWS; ++r) {
-            char kn[28], khp[28], kmax[28], kht[28], kst[28], ksh[28];
+            char kn[28], khp[28], kmax[28], kht[28], kst[28], ksh[28], ki[28], khi[28];
             snprintf(kn, sizeof(kn), "bat.u%d.name", r);
             snprintf(khp, sizeof(khp), "bat.u%d.hp", r);
             snprintf(kmax, sizeof(kmax), "bat.u%d.hp_max", r);
             snprintf(kht, sizeof(kht), "bat.u%d.hp_txt", r);
             snprintf(kst, sizeof(kst), "bat.u%d.stam", r);
             snprintf(ksh, sizeof(ksh), "bat.u%d.show", r);
+            snprintf(ki, sizeof(ki), "bat.u%d.img", r);
+            snprintf(khi, sizeof(khi), "bat.u%d.has_img", r);
 
             int idx = st->battle_page * BATTLE_ROWS + r;
             if (idx < n) {
@@ -926,6 +967,7 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
                 const LiveSquad *sq = &st->squads[s];
                 const LiveChar *ldr = (sq->leader_char_idx >= 0) ? &st->chars[sq->leader_char_idx] : 0;
                 pub_i(h, ksh, 1);
+                pub_portrait(st, h, ki, khi, ldr ? ldr->name_id : 0u, 1);
                 pub_sf(h, kn, "U%d: %s", s + 1, ldr ? ldr->name : "Unit");
                 pub_i(h, khp, 100);
                 pub_i(h, kmax, 100);
@@ -933,6 +975,7 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
                 pub_sf(h, kst, "Stam %u", ldr ? (unsigned)ldr->stam : 6u);
             } else {
                 pub_i(h, ksh, 0);
+                pub_portrait(st, h, ki, khi, 0, 0);
                 pub_s(h, kn, "");
                 pub_i(h, khp, 0);
                 pub_i(h, kmax, 100);
@@ -1125,9 +1168,12 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
 
         if (st->hide_spoilers) {
             for (int r = 0; r < ALLY_ROWS; ++r) {
-                char kl[32], kr[32];
+                char kl[32], kr[32], ki[32], kh[32];
                 snprintf(kl, sizeof(kl), "ally.r%d.l", r);
                 snprintf(kr, sizeof(kr), "ally.r%d.r", r);
+                snprintf(ki, sizeof(ki), "ally.r%d.img", r);
+                snprintf(kh, sizeof(kh), "ally.r%d.has_img", r);
+                pub_portrait(st, h, ki, kh, 0, 0);
                 int idx = st->ally_page * ALLY_ROWS + r;
                 if (idx < n) {
                     const UoHeroInfo *hi = &UO_HEROES[list[idx]];
@@ -1139,6 +1185,7 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
                     pub_s(h, kr, "");
                 }
             }
+            pub_portrait(st, h, "ally.detail_img", "ally.detail_has_img", 0, 0);
             pub_s(h, "ally.detail_title", "Spoiler Shield Active");
             pub_s(h, "ally.detail_body",
                   "Tap Spoilers in the header or Settings to reveal names & recruit steps. Tip: spare defeated foes and talk to named units with Alain.");
@@ -1147,16 +1194,20 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
 
         if (st->ally_sel_row < 0 || st->ally_sel_row >= ALLY_ROWS) st->ally_sel_row = 0;
         for (int r = 0; r < ALLY_ROWS; ++r) {
-            char kl[32], kr[32];
+            char kl[32], kr[32], ki[32], kh[32];
             snprintf(kl, sizeof(kl), "ally.r%d.l", r);
             snprintf(kr, sizeof(kr), "ally.r%d.r", r);
+            snprintf(ki, sizeof(ki), "ally.r%d.img", r);
+            snprintf(kh, sizeof(kh), "ally.r%d.has_img", r);
             int idx = st->ally_page * ALLY_ROWS + r;
             if (idx < n) {
                 const UoHeroInfo *hi = &UO_HEROES[list[idx]];
+                pub_portrait(st, h, ki, kh, hi->name_id, 1);
                 pub_sf(h, kl, "%s%s  ·  %s", (r == st->ally_sel_row) ? "> " : "  ",
                        hi->name, UO_REGION_NAMES[hi->region]);
                 pub_s(h, kr, hi->missable ? "MISSABLE" : "Recruitable");
             } else {
+                pub_portrait(st, h, ki, kh, 0, 0);
                 pub_s(h, kl, "");
                 pub_s(h, kr, "");
             }
@@ -1164,10 +1215,12 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
         int sel_idx = st->ally_page * ALLY_ROWS + st->ally_sel_row;
         if (sel_idx < n) {
             const UoHeroInfo *hi = &UO_HEROES[list[sel_idx]];
+            pub_portrait(st, h, "ally.detail_img", "ally.detail_has_img", hi->name_id, 1);
             pub_sf(h, "ally.detail_title", "%s  ·  %s%s",
                    hi->name, UO_REGION_NAMES[hi->region], hi->missable ? " (MISSABLE)" : "");
             pub_s(h, "ally.detail_body", hi->recruit_hint);
         } else {
+            pub_portrait(st, h, "ally.detail_img", "ally.detail_has_img", 0, 0);
             pub_s(h, "ally.detail_title", "All 62 Unique Allies Recruited");
             pub_s(h, "ally.detail_body", "Liberation Army roster complete!");
         }
@@ -1189,12 +1242,15 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
 
     if (st->ally_sel_row < 0 || st->ally_sel_row >= ALLY_ROWS) st->ally_sel_row = 0;
     for (int r = 0; r < ALLY_ROWS; ++r) {
-        char kl[32], kr[32];
+        char kl[32], kr[32], ki[32], kh[32];
         snprintf(kl, sizeof(kl), "ally.r%d.l", r);
         snprintf(kr, sizeof(kr), "ally.r%d.r", r);
+        snprintf(ki, sizeof(ki), "ally.r%d.img", r);
+        snprintf(kh, sizeof(kh), "ally.r%d.has_img", r);
         int idx = st->ally_page * ALLY_ROWS + r;
         if (idx < n) {
             const LiveChar *c = &st->chars[list[idx]];
+            pub_portrait(st, h, ki, kh, c->name_id, 1);
             char sqt[20];
             if (c->squad_idx < MAX_SQUADS)
                 snprintf(sqt, sizeof(sqt), "U%d %s", c->squad_idx + 1, (c->grid_pos < 3) ? "Front" : "Back");
@@ -1204,6 +1260,7 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
                    (r == st->ally_sel_row) ? "> " : "  ", c->name, uo_class_name(c->cls), (unsigned)c->lv);
             pub_sf(h, kr, "%s · %s", sqt, c->promoted ? "Promo" : (c->can_promote ? "Can Promo" : "Unique"));
         } else {
+            pub_portrait(st, h, ki, kh, 0, 0);
             pub_s(h, kl, "");
             pub_s(h, kr, "");
         }
@@ -1212,6 +1269,7 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
     int sel_idx = st->ally_page * ALLY_ROWS + st->ally_sel_row;
     if (sel_idx < n) {
         const LiveChar *c = &st->chars[list[sel_idx]];
+        pub_portrait(st, h, "ally.detail_img", "ally.detail_has_img", c->name_id, 1);
         int best_b = -1, best_ready = -1;
         for (int b = 0; b < st->bond_count; ++b) {
             if (st->bonds[b].idx_a == list[sel_idx] || st->bonds[b].idx_b == list[sel_idx]) {
@@ -1242,6 +1300,7 @@ static void publish_allies_page(UoState *st, const EdenDsmodHostApi *h) {
                    (unsigned)c->eq_count, (unsigned)c->dew_sum);
         }
     } else {
+        pub_portrait(st, h, "ally.detail_img", "ally.detail_has_img", 0, 0);
         pub_s(h, "ally.detail_title", "No Allies Match Filter");
         pub_s(h, "ally.detail_body", "");
     }
@@ -1284,16 +1343,24 @@ static void publish_rapport_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_sf(h, "rap.page_txt", "Page %d/%d  ·  %d Pairs", st->rapport_page + 1, pages, n);
 
     for (int r = 0; r < RAPPORT_ROWS; ++r) {
-        char kl[32], kr[32];
+        char kl[32], kr[32], kia[32], kha[32], kib[32], khb[32];
         snprintf(kl, sizeof(kl), "rap.r%d.l", r);
         snprintf(kr, sizeof(kr), "rap.r%d.r", r);
+        snprintf(kia, sizeof(kia), "rap.r%d.img_a", r);
+        snprintf(kha, sizeof(kha), "rap.r%d.has_a", r);
+        snprintf(kib, sizeof(kib), "rap.r%d.img_b", r);
+        snprintf(khb, sizeof(khb), "rap.r%d.has_b", r);
         int idx = st->rapport_page * RAPPORT_ROWS + r;
         if (idx >= n) {
+            pub_portrait(st, h, kia, kha, 0, 0);
+            pub_portrait(st, h, kib, khb, 0, 0);
             pub_s(h, kl, (r == 0 && n == 0) ? "None yet - fight together or share tavern meals." : "");
             pub_s(h, kr, "");
             continue;
         }
         const BondPair *b = &st->bonds[list[idx]];
+        pub_portrait(st, h, kia, kha, st->chars[b->idx_a].name_id, 1);
+        pub_portrait(st, h, kib, khb, st->chars[b->idx_b].name_id, 1);
         const char *na = st->chars[b->idx_a].name;
         const char *nb = st->chars[b->idx_b].name;
         pub_sf(h, kl, "%s + %s  ·  Lv %u (%u pts)", na, nb, (unsigned)b->lv, (unsigned)b->pts);
@@ -1740,9 +1807,11 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
                         if (stam >= 0 && stam <= 20) su->stamina = stam;
                         uint32_t cid = ru32(h, slot + 0x00u);
                         uint16_t nid = (uint16_t)ru32(h, slot + 0x34u);
+                        su->leader_name_id = nid;
                         for (int ci = 0; ci < st->char_count; ++ci) {
                             if (st->chars[ci].cid == cid) {
                                 ldr_name = st->chars[ci].name;
+                                if (!su->leader_name_id) su->leader_name_id = st->chars[ci].name_id;
                                 su->max_stamina = (int16_t)(st->chars[ci].stam ? st->chars[ci].stam : 6);
                                 break;
                             }
@@ -1860,6 +1929,16 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
         }
     }
 
+    /* Overview protagonist / squad 1 leader portrait */
+    {
+        uint16_t ov_nid = 2u; /* Alain */
+        if (st->squads[0].leader_char_idx >= 0 && st->squads[0].leader_char_idx < st->char_count) {
+            uint16_t lnid = st->chars[st->squads[0].leader_char_idx].name_id;
+            if (lnid > 0 && lnid < MAX_CHARA_IMGS && st->chara_img[lnid][0]) ov_nid = lnid;
+        }
+        pub_portrait(st, h, "ov.img", "ov.has_img", ov_nid, 1);
+    }
+
     /* Renown progress bar 0..100 */
     uint32_t rprev = UO_RANK_PREV[st->renown_rank];
     uint32_t rnext = UO_RANK_NEXT[st->renown_rank];
@@ -1920,10 +1999,19 @@ static EdenDsmodBool uo_load_image(void *inst, const EdenDsmodHostApi *host, con
                                    void *receiver, EdenDsmodImageSink sink) {
     (void)inst;
     if (!host || !key || !sink) return 0;
-    if (strcmp(key, "module:uo/minimap_bg") == 0 || strcmp(key, "uo/minimap_bg") == 0) {
+    const char *sub = (strncmp(key, "module:", 7) == 0) ? (key + 7) : key;
+    if (strcmp(sub, "uo/minimap_bg") == 0) {
         uint32_t w = 0, ht = 0;
         uint8_t *rgba = 0;
         if (uo_load_cpk_ftx_rgba(host, "Unicorn.CPK", "GUI", "Minimap_BG.ftx", &w, &ht, &rgba)) {
+            sink(receiver, w, ht, rgba, (size_t)w * ht * 4u);
+            free(rgba);
+            return 1;
+        }
+    } else if (strncmp(sub, "uo/portrait/", 12) == 0) {
+        uint32_t w = 0, ht = 0;
+        uint8_t *rgba = 0;
+        if (uo_load_cpk_portrait_rgba(host, sub + 12, &w, &ht, &rgba)) {
             sink(receiver, w, ht, rgba, (size_t)w * ht * 4u);
             free(rgba);
             return 1;
