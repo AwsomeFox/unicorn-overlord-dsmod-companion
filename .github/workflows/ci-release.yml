@@ -1,0 +1,168 @@
+name: CI & Release
+
+on:
+  push:
+    branches:
+      - main
+    tags:
+      - "v*"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    name: Build, Test & Pack (.dsmod.zip)
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Resolve package version
+        id: ver
+        shell: bash
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF#refs/tags/v}"
+          else
+            SHORT_SHA="${GITHUB_SHA::7}"
+            VERSION="0.0.0-dev.${SHORT_SHA}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Resolved package version: ${VERSION}"
+
+      - name: Verify generated manifests are up to date
+        run: |
+          make manifest
+          git diff --exit-code packages/UnicornOverlord/dualscreen/
+
+      - name: Run native ABI and build-ID gate tests
+        run: make test
+
+      - name: Build Android arm64-v8a module and pack .dsmod.zip
+        run: |
+          echo "ANDROID_NDK_LATEST_HOME=${ANDROID_NDK_LATEST_HOME:-}"
+          make package VERSION="${{ steps.ver.outputs.version }}"
+
+      - name: Smoke-validate .dsmod.zip archive
+        shell: bash
+        run: |
+          ZIP="dist/010069401ADB8000.dsmod.zip"
+          unzip -t "$ZIP"
+          unzip -l "$ZIP"
+          unzip -p "$ZIP" package.json
+          cat "${ZIP}.sha256"
+          (cd dist && sha256sum -c 010069401ADB8000.dsmod.zip.sha256)
+          file build/android-arm64-v8a/010069401ADB8000.so | grep -q "ARM aarch64"
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: unicorn-overlord-dsmod-${{ steps.ver.outputs.version }}
+          path: |
+            dist/010069401ADB8000.dsmod.zip
+            dist/010069401ADB8000.dsmod.zip.sha256
+          if-no-files-found: error
+
+  release:
+    name: Publish GitHub Release
+    needs: build-and-test
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Download build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist-artifact
+          merge-multiple: true
+
+      - name: Generate changelog and publish release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          PREV_TAG="$(git describe --tags --abbrev=0 "${TAG}^" 2>/dev/null || true)"
+          SHA_LINE="$(cat dist-artifact/010069401ADB8000.dsmod.zip.sha256)"
+
+          # Ask GitHub to generate PR-based categorized notes (uses .github/release.yml)
+          if [ -n "$PREV_TAG" ]; then
+            GH_NOTES="$(gh api "repos/${REPO}/releases/generate-notes" \
+              -f tag_name="${TAG}" \
+              -f previous_tag_name="${PREV_TAG}" \
+              --jq '.body' || true)"
+            COMMIT_LOG="$(git log --no-merges --pretty=format:'- %s (`%h`)' "${PREV_TAG}..${TAG}")"
+            COMPARE_LINK="https://github.com/${REPO}/compare/${PREV_TAG}...${TAG}"
+          else
+            GH_NOTES="$(gh api "repos/${REPO}/releases/generate-notes" \
+              -f tag_name="${TAG}" \
+              --jq '.body' || true)"
+            COMMIT_LOG="$(git log --no-merges --pretty=format:'- %s (`%h`)' "${TAG}")"
+            COMPARE_LINK=""
+          fi
+
+          {
+            echo "## Unicorn Overlord Second-Screen Companion — \`${TAG}\`"
+            echo ""
+            echo "Live second-screen \`.dsmod.zip\` companion for **Unicorn Overlord** (\`010069401ADB8000\`, Western **v1.05**) targeting **Peanuts Native** and **Eden Duo** (\`android-arm64-v8a\`, \`min_runtime: 17\`)."
+            echo ""
+            echo "### Install"
+            echo "1. Download \`010069401ADB8000.dsmod.zip\` below."
+            echo "2. In Peanuts Native / Eden Duo: **Settings → App → Companions → Install from file**."
+            echo "3. Launch **Unicorn Overlord (Western v1.05)** and load a save."
+            echo ""
+            echo "### Checksum (SHA-256)"
+            echo '```'
+            echo "${SHA_LINE}"
+            echo '```'
+            echo ""
+            if [[ "$GH_NOTES" == *"## What's Changed"* && "$GH_NOTES" == *"* "* ]]; then
+              echo "${GH_NOTES}"
+            else
+              echo "## Changelog"
+              if [ -n "$COMMIT_LOG" ]; then
+                echo "${COMMIT_LOG}"
+              else
+                echo "- Initial release."
+              fi
+              if [ -n "$COMPARE_LINK" ]; then
+                echo ""
+                echo "**Full Changelog**: ${COMPARE_LINK}"
+              fi
+            fi
+          } > release_notes.md
+
+          FLAGS=()
+          if [[ "$TAG" == *-* ]]; then
+            FLAGS+=(--prerelease)
+          fi
+
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" \
+              dist-artifact/010069401ADB8000.dsmod.zip \
+              dist-artifact/010069401ADB8000.dsmod.zip.sha256 \
+              --clobber
+            gh release edit "$TAG" --notes-file release_notes.md "${FLAGS[@]}"
+          else
+            gh release create "$TAG" \
+              dist-artifact/010069401ADB8000.dsmod.zip \
+              dist-artifact/010069401ADB8000.dsmod.zip.sha256 \
+              --title "${TAG}" \
+              --notes-file release_notes.md \
+              "${FLAGS[@]}"
+          fi
