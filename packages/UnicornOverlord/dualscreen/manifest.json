@@ -72,6 +72,76 @@
     ],
     "dynamic_markers": [
      {
+      "group": "forts",
+      "count": 32,
+      "x": "map.fort{i}.x",
+      "y": "map.fort{i}.y",
+      "kind": "map.fort{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_fort",
+      "size": 26,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
+      "group": "towns",
+      "count": 48,
+      "x": "map.town{i}.x",
+      "y": "map.town{i}.y",
+      "kind": "map.town{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_town",
+      "size": 28,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
+      "group": "collect",
+      "count": 32,
+      "x": "map.col{i}.x",
+      "y": "map.col{i}.y",
+      "kind": "map.col{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_col",
+      "size": 24,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
+      "group": "tasks",
+      "count": 32,
+      "x": "map.task{i}.x",
+      "y": "map.task{i}.y",
+      "kind": "map.task{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_task",
+      "size": 30,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
+      "group": "deliveries",
+      "count": 32,
+      "x": "map.del{i}.x",
+      "y": "map.del{i}.y",
+      "kind": "map.del{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_del",
+      "size": 34,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
       "group": "rapport",
       "count": 16,
       "x": "map.rap{i}.x",
@@ -79,7 +149,35 @@
       "kind": "map.rap{i}.show",
       "hide_when_kind": 0,
       "icon_src_bind": "map.pin_rapport",
-      "size": 34,
+      "size": 32,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
+      "group": "quests",
+      "count": 24,
+      "x": "map.q{i}.x",
+      "y": "map.q{i}.y",
+      "kind": "map.q{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_q",
+      "size": 36,
+      "anchor": [
+       0.5,
+       0.5
+      ]
+     },
+     {
+      "group": "pinned_quest",
+      "count": 4,
+      "x": "map.pq{i}.x",
+      "y": "map.pq{i}.y",
+      "kind": "map.pq{i}.show",
+      "hide_when_kind": 0,
+      "icon_src_bind": "map.pin_pq",
+      "size": 44,
       "anchor": [
        0.5,
        0.5
@@ -381,6 +479,41 @@
    "action": "quest_page",
    "argument": 1
   },
+  "q_unpin": {
+   "kind": "module",
+   "action": "quest_pin",
+   "argument": -1
+  },
+  "map_f0": {
+   "kind": "module",
+   "action": "map_filter",
+   "argument": 0
+  },
+  "map_f1": {
+   "kind": "module",
+   "action": "map_filter",
+   "argument": 1
+  },
+  "map_f2": {
+   "kind": "module",
+   "action": "map_filter",
+   "argument": 2
+  },
+  "map_f3": {
+   "kind": "module",
+   "action": "map_filter",
+   "argument": 3
+  },
+  "map_f4": {
+   "kind": "module",
+   "action": "map_filter",
+   "argument": 4
+  },
+  "map_f5": {
+   "kind": "module",
+   "action": "map_filter",
+   "argument": 5
+  },
   "g_t0": {
    "kind": "module",
    "action": "guide_tab",
@@ -456,9 +589,19 @@
    "action": "ally_select",
    "argument": 0
   },
+  "q_pin_0": {
+   "kind": "module",
+   "action": "quest_pin",
+   "argument": 0
+  },
   "ally_sel_1": {
    "kind": "module",
    "action": "ally_select",
+   "argument": 1
+  },
+  "q_pin_1": {
+   "kind": "module",
+   "action": "quest_pin",
    "argument": 1
   },
   "ally_sel_2": {
@@ -466,9 +609,19 @@
    "action": "ally_select",
    "argument": 2
   },
+  "q_pin_2": {
+   "kind": "module",
+   "action": "quest_pin",
+   "argument": 2
+  },
   "ally_sel_3": {
    "kind": "module",
    "action": "ally_select",
+   "argument": 3
+  },
+  "q_pin_3": {
+   "kind": "module",
+   "action": "quest_pin",
    "argument": 3
   },
   "ally_sel_4": {
@@ -476,9 +629,19 @@
    "action": "ally_select",
    "argument": 4
   },
+  "q_pin_4": {
+   "kind": "module",
+   "action": "quest_pin",
+   "argument": 4
+  },
   "ally_sel_5": {
    "kind": "module",
    "action": "ally_select",
+   "argument": 5
+  },
+  "q_pin_5": {
+   "kind": "module",
+   "action": "quest_pin",
    "argument": 5
   }
  },
@@ -1711,12 +1874,186 @@
      "text_min_scale": 3
     },
     {
+     "type": "button",
+     "rect": [
+      18,
+      124,
+      194,
+      52
+     ],
+     "text": "All",
+     "on_tap": "map_f0",
+     "bg": "#FF1D2C4D",
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
      "type": "rect",
      "rect": [
       18,
-      126,
+      124,
+      194,
+      52
+     ],
+     "bg": "#00000000",
+     "color": "#FFE8C068",
+     "frame": 3,
+     "need_bind": "map.f0"
+    },
+    {
+     "type": "button",
+     "rect": [
+      220,
+      124,
+      194,
+      52
+     ],
+     "text": "Deliver",
+     "on_tap": "map_f1",
+     "bg": "#FF1D2C4D",
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      220,
+      124,
+      194,
+      52
+     ],
+     "bg": "#00000000",
+     "color": "#FFE8C068",
+     "frame": 3,
+     "need_bind": "map.f1"
+    },
+    {
+     "type": "button",
+     "rect": [
+      422,
+      124,
+      194,
+      52
+     ],
+     "text": "Towns",
+     "on_tap": "map_f2",
+     "bg": "#FF1D2C4D",
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      422,
+      124,
+      194,
+      52
+     ],
+     "bg": "#00000000",
+     "color": "#FFE8C068",
+     "frame": 3,
+     "need_bind": "map.f2"
+    },
+    {
+     "type": "button",
+     "rect": [
+      624,
+      124,
+      194,
+      52
+     ],
+     "text": "Quests",
+     "on_tap": "map_f3",
+     "bg": "#FF1D2C4D",
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      624,
+      124,
+      194,
+      52
+     ],
+     "bg": "#00000000",
+     "color": "#FFE8C068",
+     "frame": 3,
+     "need_bind": "map.f3"
+    },
+    {
+     "type": "button",
+     "rect": [
+      826,
+      124,
+      194,
+      52
+     ],
+     "text": "Tasks",
+     "on_tap": "map_f4",
+     "bg": "#FF1D2C4D",
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      826,
+      124,
+      194,
+      52
+     ],
+     "bg": "#00000000",
+     "color": "#FFE8C068",
+     "frame": 3,
+     "need_bind": "map.f4"
+    },
+    {
+     "type": "button",
+     "rect": [
+      1028,
+      124,
+      194,
+      52
+     ],
+     "text": "Rapport",
+     "on_tap": "map_f5",
+     "bg": "#FF1D2C4D",
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      1028,
+      124,
+      194,
+      52
+     ],
+     "bg": "#00000000",
+     "color": "#FFE8C068",
+     "frame": 3,
+     "need_bind": "map.f5"
+    },
+    {
+     "type": "rect",
+     "rect": [
+      18,
+      184,
       1020,
-      70
+      64
      ],
      "bg": "#FF141E36",
      "color": "#FF8A6F36",
@@ -1726,11 +2063,11 @@
      "type": "label",
      "rect": [
       34,
-      132,
+      189,
       988,
-      30
+      28
      ],
-     "text_scale": 5,
+     "text_scale": 4,
      "color": "#FFE8C068",
      "align": "left",
      "bind_text": "map.title",
@@ -1743,9 +2080,9 @@
      "type": "label",
      "rect": [
       34,
-      166,
+      220,
       988,
-      24
+      22
      ],
      "text_scale": 3,
      "color": "#FFA5B7D4",
@@ -1760,9 +2097,9 @@
      "type": "button",
      "rect": [
       1050,
-      126,
+      184,
       172,
-      70
+      64
      ],
      "text": "Recenter",
      "on_tap": "map_reset_ow",
@@ -1777,9 +2114,9 @@
      "type": "button",
      "rect": [
       1050,
-      126,
+      184,
       172,
-      70
+      64
      ],
      "text": "Recenter",
      "on_tap": "map_reset_bat",
@@ -1794,9 +2131,9 @@
      "type": "rect",
      "rect": [
       16,
-      204,
+      254,
       1208,
-      774
+      724
      ],
      "bg": "#FF101728",
      "color": "#FF8A6F36",
@@ -1807,9 +2144,9 @@
      "id": "map_ow_full",
      "rect": [
       18,
-      206,
+      256,
       1204,
-      770
+      720
      ],
      "area": "overworld",
      "area_label": false,
@@ -1837,9 +2174,9 @@
      "id": "map_bat_full",
      "rect": [
       18,
-      206,
+      256,
       1204,
-      770
+      720
      ],
      "area": "battle",
      "area_label": false,
@@ -8145,7 +8482,7 @@
      "rect": [
       18,
       196,
-      1204,
+      1044,
       82
      ],
      "bg": "#FF141E36",
@@ -8157,14 +8494,14 @@
      "rect": [
       36,
       204,
-      830,
+      680,
       32
      ],
      "text_scale": 5,
      "color": "#FFE8C068",
      "align": "left",
      "bind_text": "q.summary",
-     "wrap_width": 830,
+     "wrap_width": 680,
      "max_lines": 1,
      "fit_text": true,
      "text_min_scale": 3
@@ -8172,16 +8509,16 @@
     {
      "type": "label",
      "rect": [
-      1204,
+      1046,
       204,
-      324,
+      322,
       32
      ],
      "text_scale": 4,
      "color": "#FF5CC0FF",
      "align": "right",
      "bind_text": "q.page_txt",
-     "wrap_width": 324,
+     "wrap_width": 322,
      "max_lines": 1,
      "fit_text": true,
      "text_min_scale": 3
@@ -8191,29 +8528,49 @@
      "rect": [
       36,
       242,
-      1168,
+      1010,
       30
      ],
-     "text_scale": 5,
+     "text_scale": 4,
      "color": "#FFFFBD52",
      "align": "left",
      "bind_text": "q.pinned",
-     "wrap_width": 1168,
+     "wrap_width": 1010,
      "max_lines": 1,
      "fit_text": true,
      "text_min_scale": 3
     },
     {
-     "type": "rect",
+     "type": "button",
+     "rect": [
+      1074,
+      196,
+      148,
+      82
+     ],
+     "text": "Unpin",
+     "on_tap": "q_unpin",
+     "bg": "#FF1D2C4D",
+     "color": "#FFFFBD52",
+     "text_scale": 4,
+     "border": 2,
+     "align": "center"
+    },
+    {
+     "type": "button",
      "rect": [
       18,
       290,
       1204,
       82
      ],
+     "text": "",
+     "on_tap": "q_pin_0",
      "bg": "#FF18243E",
-     "color": "#FF2D4066",
-     "frame": 1
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 1,
+     "align": "center"
     },
     {
      "type": "label",
@@ -8242,7 +8599,7 @@
       82
      ],
      "text_scale": 4,
-     "color": "#FFA5B7D4",
+     "color": "#FFFFBD52",
      "align": "right",
      "bind_text": "q.r0.r",
      "wrap_width": 418,
@@ -8252,16 +8609,20 @@
      "text_center_h": 82
     },
     {
-     "type": "rect",
+     "type": "button",
      "rect": [
       18,
       382,
       1204,
       82
      ],
+     "text": "",
+     "on_tap": "q_pin_1",
      "bg": "#FF18243E",
-     "color": "#FF2D4066",
-     "frame": 1
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 1,
+     "align": "center"
     },
     {
      "type": "label",
@@ -8290,7 +8651,7 @@
       82
      ],
      "text_scale": 4,
-     "color": "#FFA5B7D4",
+     "color": "#FFFFBD52",
      "align": "right",
      "bind_text": "q.r1.r",
      "wrap_width": 418,
@@ -8300,16 +8661,20 @@
      "text_center_h": 82
     },
     {
-     "type": "rect",
+     "type": "button",
      "rect": [
       18,
       474,
       1204,
       82
      ],
+     "text": "",
+     "on_tap": "q_pin_2",
      "bg": "#FF18243E",
-     "color": "#FF2D4066",
-     "frame": 1
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 1,
+     "align": "center"
     },
     {
      "type": "label",
@@ -8338,7 +8703,7 @@
       82
      ],
      "text_scale": 4,
-     "color": "#FFA5B7D4",
+     "color": "#FFFFBD52",
      "align": "right",
      "bind_text": "q.r2.r",
      "wrap_width": 418,
@@ -8348,16 +8713,20 @@
      "text_center_h": 82
     },
     {
-     "type": "rect",
+     "type": "button",
      "rect": [
       18,
       566,
       1204,
       82
      ],
+     "text": "",
+     "on_tap": "q_pin_3",
      "bg": "#FF18243E",
-     "color": "#FF2D4066",
-     "frame": 1
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 1,
+     "align": "center"
     },
     {
      "type": "label",
@@ -8386,7 +8755,7 @@
       82
      ],
      "text_scale": 4,
-     "color": "#FFA5B7D4",
+     "color": "#FFFFBD52",
      "align": "right",
      "bind_text": "q.r3.r",
      "wrap_width": 418,
@@ -8396,16 +8765,20 @@
      "text_center_h": 82
     },
     {
-     "type": "rect",
+     "type": "button",
      "rect": [
       18,
       658,
       1204,
       82
      ],
+     "text": "",
+     "on_tap": "q_pin_4",
      "bg": "#FF18243E",
-     "color": "#FF2D4066",
-     "frame": 1
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 1,
+     "align": "center"
     },
     {
      "type": "label",
@@ -8434,7 +8807,7 @@
       82
      ],
      "text_scale": 4,
-     "color": "#FFA5B7D4",
+     "color": "#FFFFBD52",
      "align": "right",
      "bind_text": "q.r4.r",
      "wrap_width": 418,
@@ -8444,16 +8817,20 @@
      "text_center_h": 82
     },
     {
-     "type": "rect",
+     "type": "button",
      "rect": [
       18,
       750,
       1204,
       82
      ],
+     "text": "",
+     "on_tap": "q_pin_5",
      "bg": "#FF18243E",
-     "color": "#FF2D4066",
-     "frame": 1
+     "color": "#FFF4F7FC",
+     "text_scale": 4,
+     "border": 1,
+     "align": "center"
     },
     {
      "type": "label",
@@ -8482,7 +8859,7 @@
       82
      ],
      "text_scale": 4,
-     "color": "#FFA5B7D4",
+     "color": "#FFFFBD52",
      "align": "right",
      "bind_text": "q.r5.r",
      "wrap_width": 418,

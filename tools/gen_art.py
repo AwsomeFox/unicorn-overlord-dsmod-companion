@@ -68,13 +68,112 @@ def draw_pin_enemy(s: int = 48) -> None:
     img.save(OUT / "pin_enemy.png", optimize=True)
 
 
+def draw_pin_pinned_quest(s: int = 56) -> None:
+    """Bright gold star badge for the currently Pinned Active Quest."""
+    import math
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    c = s / 2.0
+    d.ellipse((2, 2, s - 2, s - 2), fill=(255, 216, 72, 110))
+    d.ellipse((7, 7, s - 7, s - 7), fill=(255, 198, 36, 255), outline=(22, 16, 6, 255), width=3)
+    pts = []
+    for i in range(10):
+        ang = -math.pi / 2 + i * math.pi / 5
+        r = 16.0 if (i % 2 == 0) else 7.2
+        pts.append((c + r * math.cos(ang), c + r * math.sin(ang)))
+    d.polygon(pts, fill=(255, 252, 232, 255), outline=(36, 22, 6, 255))
+    img.save(OUT / "pin_pinned_quest.png", optimize=True)
+
+
+def draw_pin_quest(s: int = 48) -> None:
+    """Royal violet badge with gold exclamation mark for Active Quests & Stages."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.ellipse((3, 3, s - 3, s - 3), fill=(168, 92, 255, 90))
+    d.ellipse((7, 7, s - 7, s - 7), fill=(138, 66, 235, 255), outline=(245, 228, 255, 255), width=3)
+    d.rectangle((21, 13, 27, 27), fill=(255, 224, 102, 255))
+    d.ellipse((20, 30, 28, 37), fill=(255, 224, 102, 255))
+    img.save(OUT / "pin_quest.png", optimize=True)
+
+
+def draw_pin_delivery(s: int = 48) -> None:
+    """Vibrant amber-orange crate/supply badge for Towns & Cities Needing Deliveries."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.ellipse((2, 2, s - 2, s - 2), fill=(255, 162, 42, 105))
+    d.rounded_rectangle((7, 7, s - 7, s - 7), radius=9, fill=(242, 134, 24, 255), outline=(255, 244, 214, 255), width=3)
+    # Crisp white supply box + cross strap inside
+    d.rectangle((14, 16, 34, 33), fill=(255, 248, 230, 255), outline=(92, 42, 8, 255), width=2)
+    d.line([(14, 24), (34, 24)], fill=(196, 86, 12, 255), width=3)
+    d.line([(24, 16), (24, 33)], fill=(196, 86, 12, 255), width=3)
+    img.save(OUT / "pin_delivery.png", optimize=True)
+
+
+def draw_pin_town(s: int = 44) -> None:
+    """Royal sky-blue house badge for Rebuilt Allied Towns, Cities & Harbors."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.ellipse((4, 4, s - 4, s - 4), fill=(48, 146, 242, 255), outline=(14, 26, 48, 255), width=3)
+    # Crisp white house roof & body
+    d.polygon([(22, 11), (34, 22), (10, 22)], fill=(245, 252, 255, 255))
+    d.rectangle((14, 22, 30, 33), fill=(245, 252, 255, 255))
+    d.rectangle((20, 26, 24, 33), fill=(48, 146, 242, 255))
+    img.save(OUT / "pin_town.png", optimize=True)
+
+
+def draw_pin_fort(s: int = 44) -> None:
+    """Steel-slate battlement tower badge for Forts & Citadels."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    d.rounded_rectangle((4, 4, s - 4, s - 4), radius=8, fill=(84, 102, 130, 255), outline=(228, 236, 248, 255), width=2)
+    # Castle battlements
+    d.rectangle((12, 19, 32, 34), fill=(235, 242, 252, 255))
+    for bx in (12, 19, 26):
+        d.rectangle((bx, 12, bx + 5, 19), fill=(235, 242, 252, 255))
+    d.rectangle((19, 25, 25, 34), fill=(52, 66, 88, 255))
+    img.save(OUT / "pin_fort.png", optimize=True)
+
+
+def draw_pin_task(s: int = 44) -> None:
+    """Teal/cyan monument badge for Cemeteries, Stone Slabs, Quarries, Shrines & Bridges."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    pts = [(22, 4), (40, 22), (22, 40), (4, 22)]
+    d.polygon(pts, fill=(32, 196, 214, 255))
+    d.line(pts + [pts[0]], fill=(230, 255, 255, 255), width=3)
+    d.polygon([(22, 13), (30, 22), (22, 31), (14, 22)], fill=(12, 44, 58, 255))
+    img.save(OUT / "pin_task.png", optimize=True)
+
+
+def draw_pin_collect(s: int = 38) -> None:
+    """Warm sparkle-gold gem pin for Overworld Collectibles, Treasures & Gatherables."""
+    img = Image.new("RGBA", (s, s), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+    c = s // 2
+    d.ellipse((4, 4, s - 4, s - 4), fill=(255, 236, 120, 95))
+    pts = [(c, 6), (c + 5, c - 4), (s - 6, c), (c + 5, c + 4), (c, s - 6), (c - 5, c + 4), (6, c), (c - 5, c - 4)]
+    d.polygon(pts, fill=(255, 232, 92, 255), outline=(64, 42, 8, 255))
+    img.save(OUT / "pin_collect.png", optimize=True)
+
+
 def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     draw_pin_player()
     draw_pin_rapport()
     draw_pin_ally()
     draw_pin_enemy()
-    for name in ("pin_player.png", "pin_rapport.png", "pin_ally.png", "pin_enemy.png"):
+    draw_pin_pinned_quest()
+    draw_pin_quest()
+    draw_pin_delivery()
+    draw_pin_town()
+    draw_pin_fort()
+    draw_pin_task()
+    draw_pin_collect()
+    for name in (
+        "pin_player.png", "pin_rapport.png", "pin_ally.png", "pin_enemy.png",
+        "pin_pinned_quest.png", "pin_quest.png", "pin_delivery.png",
+        "pin_town.png", "pin_fort.png", "pin_task.png", "pin_collect.png",
+    ):
         p = OUT / name
         print(f"Wrote {p} ({p.stat().st_size} bytes)")
 

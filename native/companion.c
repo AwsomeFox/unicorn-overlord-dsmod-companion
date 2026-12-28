@@ -21,6 +21,7 @@
 enum {
     OFF_CLASS_TABLE     = 0x00D2DFC8u, /* .rodata, stride 0x58, 75 entries */
     OFF_CHARA_IMG_TABLE = 0x0276DD98u, /* .data, stride 0x48, indexed by name_id -> "CharaImgXXX" */
+    OFF_TOWN_DEF_TABLE  = 0x027DF1E8u, /* .data, stride 0x90, 485 entries (+0x10=ft, +0x54=max_del) */
     OFF_RAPPORT_CONVS   = 0x027F7CD8u, /* .data, stride 0x28, 376 entries */
     OFF_QUEST_TABLE     = 0x028039A0u, /* .data, stride 0x40, 187 entries */
     OFF_SAVE_MGR_PTR    = 0x028FE100u, /* .bss -> [+0xF8] = SAVE_BUF */
@@ -37,6 +38,9 @@ enum {
     SAVE_CHARA_COUNT    = 0x063984u,
     SAVE_SQUADS         = 0x10D870u, /* stride 1720, 10 squads */
     SAVE_BONDS          = 0x1B5830u, /* stride 1316, max 164 */
+    SAVE_QMARK_NAMES    = 0x3EC180u, /* 512 x 0x40 active quest marker names */
+    SAVE_QMARK_POS      = 0x3F4180u, /* 512 x 8 (float x, float y) */
+    SAVE_QMARK_QID      = 0x3F5180u, /* 512 x 4 (int32 quest_id) */
     SAVE_QUEST_STATUS   = 0x422980u, /* u32[188]: 1=pre, 2=open, 3=done, 4=fail */
     SAVE_PINNED_QUEST   = 0x4231A0u, /* i32, -1 if none */
 
@@ -54,6 +58,14 @@ enum {
     MAX_STAGE_UNITS     = 12,
     MAX_STAGE_ENEMIES   = 24,
     MAX_MAP_RAPPORT     = 16,
+    MAX_MAP_PQ          = 4,
+    MAX_MAP_Q           = 24,
+    MAX_MAP_DEL         = 32,
+    MAX_MAP_TOWN        = 48,
+    MAX_MAP_FORT        = 32,
+    MAX_MAP_TASK        = 32,
+    MAX_MAP_COL         = 32,
+    MAX_TOWN_DEFS       = 485,
     MAX_CONVS           = 380,
     MAX_QUESTS          = 188,
     MAX_CHARA_IMGS      = 256,
@@ -153,6 +165,16 @@ typedef struct StageEnemy {
     float y;
 } StageEnemy;
 
+typedef struct TownDef {
+    uint8_t fac_type;
+    uint8_t max_del;
+} TownDef;
+
+typedef struct MapPin {
+    float x;
+    float y;
+} MapPin;
+
 typedef struct UoState {
     /* Cached static tables read from guest main once */
     int tables_loaded;
@@ -161,6 +183,7 @@ typedef struct UoState {
     int conv_count;
     QuestDef quests[MAX_QUESTS];
     int quest_def_count;
+    TownDef town_defs[MAX_TOWN_DEFS];
     char chara_img[MAX_CHARA_IMGS][20]; /* indexed by name_id -> "CharaImgALN" */
 
     /* Live telemetry */
@@ -224,8 +247,28 @@ typedef struct UoState {
     int rapport_page;
     int quest_filter;   /* 0=Active, 1=Completed, 2=By Region, 3=Missables */
     int quest_page;
+    int q_row_qid[QUEST_ROWS]; /* quest_id currently shown on each row (for tap-to-pin) */
+    int pending_pin_write;
+    int32_t pending_pin_qid;
+    int map_filter;     /* 0=All, 1=Deliveries, 2=Towns, 3=Quests, 4=Tasks, 5=Rapport */
     int guide_tab;      /* 0=Economy, 1=Counters, 2=Tactics, 3=Valor & Towns */
     int battle_page;
+
+    /* Live Overworld map pins (sampled at 4 Hz from sym_mgr + SAVE_BUF) */
+    MapPin pin_pq[MAX_MAP_PQ];
+    int pin_pq_cnt;
+    MapPin pin_q[MAX_MAP_Q];
+    int pin_q_cnt;
+    MapPin pin_del[MAX_MAP_DEL];
+    int pin_del_cnt;
+    MapPin pin_town[MAX_MAP_TOWN];
+    int pin_town_cnt;
+    MapPin pin_fort[MAX_MAP_FORT];
+    int pin_fort_cnt;
+    MapPin pin_task[MAX_MAP_TASK];
+    int pin_task_cnt;
+    MapPin pin_col[MAX_MAP_COL];
+    int pin_col_cnt;
 
     /* Settings flags read from host snapshot */
     int hide_spoilers;
@@ -449,6 +492,15 @@ static void load_static_tables(UoState *st, const EdenDsmodHostApi *h, int64_t r
         }
     }
 
+    /* 5. Town/Facility Def table (.data @ 0x27DF1E8, stride 0x90, 485 entries) */
+    uint64_t tdef_base = data_addr(h, OFF_TOWN_DEF_TABLE, reloc);
+    for (int tid = 1; tid < MAX_TOWN_DEFS; ++tid) {
+        uint32_t ft = ru32(h, tdef_base + (uint64_t)tid * 0x90u + 0x10u);
+        uint32_t md = ru32(h, tdef_base + (uint64_t)tid * 0x90u + 0x54u);
+        st->town_defs[tid].fac_type = (uint8_t)(ft < 64u ? ft : 0u);
+        st->town_defs[tid].max_del = (uint8_t)(md < 16u ? md : 0u);
+    }
+
     if (st->quests[1].code[0] != '\0') {
         st->tables_loaded = 1;
     }
@@ -478,6 +530,155 @@ static const char *compass_dir(float dx, float dy) {
     if (ang >= -112.5 && ang < -67.5) return "N";
     if (ang >= -157.5 && ang < -112.5) return "NW";
     return "W";
+}
+
+static int bit512(const uint64_t bits[8], uint32_t id) {
+    return (id < 512u) ? (int)((bits[id >> 6] >> (id & 63u)) & 1ULL) : 0;
+}
+
+static void add_mappin(MapPin *arr, int *cnt, int cap, float wx, float wy) {
+    if (*cnt >= cap || !isfinite(wx) || !isfinite(wy)) return;
+    if (fabsf(wx) < 1.0f && fabsf(wy) < 1.0f) return;
+    /* Deduplicate pins within ~120 world units */
+    for (int i = 0; i < *cnt; ++i) {
+        if (fabsf(arr[i].x - wx) < 120.0f && fabsf(arr[i].y - wy) < 120.0f) return;
+    }
+    arr[*cnt].x = wx;
+    arr[*cnt].y = wy;
+    (*cnt)++;
+}
+
+static void sample_overworld_pins(UoState *st, const EdenDsmodHostApi *h, uint64_t save_buf, uint64_t fmgr) {
+    st->pin_pq_cnt = 0;
+    st->pin_q_cnt = 0;
+    st->pin_del_cnt = 0;
+    st->pin_town_cnt = 0;
+    st->pin_fort_cnt = 0;
+    st->pin_task_cnt = 0;
+    st->pin_col_cnt = 0;
+    if (!fmgr || st->in_stage) return;
+
+    uint64_t sym_mgr = ru64(h, fmgr + FIELD_SYM_MGR_PTR);
+    if (!sym_mgr) return;
+
+    /* 1. Towns, Cities, Harbors, Forts, Cemeteries, Quarries, Stone Slabs/Circles, Shrines, Black Markets */
+    uint64_t b0[8] = {0}, b1[8] = {0}, b2[8] = {0};
+    rmem(h, fmgr + 0xC0u + 0x1008u, b0, sizeof(b0));
+    rmem(h, fmgr + 0xC0u + 0x1048u, b1, sizeof(b1));
+    rmem(h, fmgr + 0xC0u + 0x1088u, b2, sizeof(b2));
+    (void)b1;
+
+    uint64_t t0 = ru64(h, sym_mgr + 0x288u), t1 = ru64(h, sym_mgr + 0x290u);
+    int nt = (t1 >= t0 && (t1 - t0) < 0x40000ULL) ? (int)((t1 - t0) / 0x20u) : 0;
+    for (int i = 0; i < nt; ++i) {
+        uint64_t sym = ru64(h, t0 + (uint64_t)i * 0x20u + 8u);
+        if (!sym) continue;
+        uint32_t tid = ru32(h, sym + 0x14E8u);
+        if (tid == 0 || tid >= MAX_TOWN_DEFS) continue;
+        if (!bit512(b0, tid)) continue; /* Respect fog of war / discovered locations */
+
+        int okx = 0, oky = 0;
+        float sx = rf32(h, sym + 0xB0u, &okx);
+        float sy = rf32(h, sym + 0xB8u, &oky);
+        if (!okx || !oky) continue;
+
+        uint8_t ft = st->town_defs[tid].fac_type;
+        uint8_t max_del = st->town_defs[tid].max_del;
+        int d2 = bit512(b2, tid);
+
+        if (max_del > 0 && d2) {
+            uint32_t cur_del = ru32(h, sym + 0x162Cu);
+            if (cur_del < (uint32_t)max_del) {
+                add_mappin(st->pin_del, &st->pin_del_cnt, MAX_MAP_DEL, sx, sy);
+            } else {
+                add_mappin(st->pin_town, &st->pin_town_cnt, MAX_MAP_TOWN, sx, sy);
+            }
+        } else if (max_del > 0) {
+            /* Revealed unliberated town/city */
+            add_mappin(st->pin_town, &st->pin_town_cnt, MAX_MAP_TOWN, sx, sy);
+        } else if (ft == 4u || ft == 2u) {
+            /* Forts & Citadels */
+            add_mappin(st->pin_fort, &st->pin_fort_cnt, MAX_MAP_FORT, sx, sy);
+        } else if (ft >= 19u) {
+            /* Quarry(19), Shrine(21), Stone Slab(22), Statue(23), Smith(24), Black Market(25), Stone Circle(26), Cemetery(27), Anemoi(28) */
+            add_mappin(st->pin_task, &st->pin_task_cnt, MAX_MAP_TASK, sx, sy);
+        }
+    }
+
+    /* 2. Repairable Bridges (+0x348) & Active Map Task Events (+0x2A0, vis!=0) */
+    static const uint32_t TVEC_OFFS[2] = {0x348u, 0x2A0u};
+    for (int v = 0; v < 2 && st->pin_task_cnt < MAX_MAP_TASK; ++v) {
+        uint64_t br0 = ru64(h, sym_mgr + TVEC_OFFS[v]), br1 = ru64(h, sym_mgr + TVEC_OFFS[v] + 8u);
+        int nbr = (br1 >= br0 && (br1 - br0) < 0x20000ULL) ? (int)((br1 - br0) / 0x20u) : 0;
+        for (int i = 0; i < nbr && st->pin_task_cnt < MAX_MAP_TASK; ++i) {
+            uint64_t sym = ru64(h, br0 + (uint64_t)i * 0x20u + 8u);
+            if (!sym) continue;
+            uint8_t vis = 0;
+            if (!rmem(h, sym + 0x148Bu, &vis, 1) || !vis) continue;
+            int okx = 0, oky = 0;
+            float sx = rf32(h, sym + 0xB0u, &okx), sy = rf32(h, sym + 0xB8u, &oky);
+            if (okx && oky) add_mappin(st->pin_task, &st->pin_task_cnt, MAX_MAP_TASK, sx, sy);
+        }
+    }
+
+    /* 3. Active Stage Battles (+0x270) & Active Overworld Quest NPCs (+0x258) */
+    static const uint32_t QVEC_OFFS[2] = {0x270u, 0x258u};
+    for (int v = 0; v < 2; ++v) {
+        uint64_t q0 = ru64(h, sym_mgr + QVEC_OFFS[v]), q1 = ru64(h, sym_mgr + QVEC_OFFS[v] + 8u);
+        int nq = (q1 >= q0 && (q1 - q0) < 0x10000ULL) ? (int)((q1 - q0) / 0x20u) : 0;
+        for (int i = 0; i < nq; ++i) {
+            uint64_t sym = ru64(h, q0 + (uint64_t)i * 0x20u + 8u);
+            if (!sym) continue;
+            uint8_t vis = 0;
+            if (!rmem(h, sym + 0x148Bu, &vis, 1) || !vis) continue;
+            int okx = 0, oky = 0;
+            float sx = rf32(h, sym + 0xB0u, &okx), sy = rf32(h, sym + 0xB8u, &oky);
+            if (!okx || !oky) continue;
+            int32_t qid = (int32_t)ru32(h, sym + 0x14E8u);
+            if (qid > 0 && qid == st->pinned_quest_id)
+                add_mappin(st->pin_pq, &st->pin_pq_cnt, MAX_MAP_PQ, sx, sy);
+            else
+                add_mappin(st->pin_q, &st->pin_q_cnt, MAX_MAP_Q, sx, sy);
+        }
+    }
+
+    /* 4. Global Active Quest Destination Pins in SAVE_BUF (+0x3EC180 / +0x3F4180 / +0x3F5180) */
+    for (int i = 0; i < 64; ++i) {
+        uint8_t ch = 0;
+        if (!rmem(h, save_buf + SAVE_QMARK_NAMES + (uint64_t)i * 0x40u, &ch, 1) || ch == 0) continue;
+        int32_t qid = (int32_t)ru32(h, save_buf + SAVE_QMARK_QID + (uint64_t)i * 4u);
+        if (qid <= 0 || qid >= MAX_QUESTS || st->quest_status[qid] != 2u) continue;
+        int okx = 0, oky = 0;
+        float qx = rf32(h, save_buf + SAVE_QMARK_POS + (uint64_t)i * 8u, &okx);
+        float qy = rf32(h, save_buf + SAVE_QMARK_POS + (uint64_t)i * 8u + 4u, &oky);
+        if (!okx || !oky) continue;
+        if (qid == st->pinned_quest_id)
+            add_mappin(st->pin_pq, &st->pin_pq_cnt, MAX_MAP_PQ, qx, qy);
+        else
+            add_mappin(st->pin_q, &st->pin_q_cnt, MAX_MAP_Q, qx, qy);
+    }
+
+    /* 5. Visible Collectibles, Treasure Spots & Gatherables (+0x300 special digs, +0x2B8 pickups, +0x210 gatherables) */
+    static const uint32_t CVEC_OFFS[3] = {0x300u, 0x2B8u, 0x210u};
+    for (int v = 0; v < 3 && st->pin_col_cnt < MAX_MAP_COL; ++v) {
+        uint64_t c0 = ru64(h, sym_mgr + CVEC_OFFS[v]), c1 = ru64(h, sym_mgr + CVEC_OFFS[v] + 8u);
+        int nc = (c1 >= c0 && (c1 - c0) < 0x20000ULL) ? (int)((c1 - c0) / 0x20u) : 0;
+        for (int i = 0; i < nc && st->pin_col_cnt < MAX_MAP_COL; ++i) {
+            uint64_t sym = ru64(h, c0 + (uint64_t)i * 0x20u + 8u);
+            if (!sym) continue;
+            uint8_t vis = 0;
+            if (!rmem(h, sym + 0x148Bu, &vis, 1) || !vis) continue;
+            int okx = 0, oky = 0;
+            float sx = rf32(h, sym + 0xB0u, &okx), sy = rf32(h, sym + 0xB8u, &oky);
+            if (!okx || !oky) continue;
+            /* Keep collectibles scoped to discovered nearby area around player (radius 6500) unless it's a treasure dig (+0x300) */
+            if (v > 0 && st->has_pos) {
+                float dx = sx - st->pos_x, dy = sy - st->pos_y;
+                if (dx * dx + dy * dy > 6500.0f * 6500.0f) continue;
+            }
+            add_mappin(st->pin_col, &st->pin_col_cnt, MAX_MAP_COL, sx, sy);
+        }
+    }
 }
 
 /* ---------- live state sampling ---------- */
@@ -1018,11 +1219,46 @@ static void world_to_minimap(const UoState *st, float wx, float wy, float *out_x
     *out_y = 1080.0f - py;
 }
 
+static void pub_pin_group(const UoState *st, const EdenDsmodHostApi *h,
+                          const char *prefix, const MapPin *arr, int cnt, int max_slots, int show) {
+    int n = show ? cnt : 0;
+    if (n > max_slots) n = max_slots;
+    for (int i = 0; i < n; ++i) {
+        float mx = 0.0f, my = 0.0f;
+        world_to_minimap(st, arr[i].x, arr[i].y, &mx, &my);
+        char kx[32], ky[32], ks[32];
+        snprintf(kx, sizeof(kx), "map.%s%d.x", prefix, i);
+        snprintf(ky, sizeof(ky), "map.%s%d.y", prefix, i);
+        snprintf(ks, sizeof(ks), "map.%s%d.show", prefix, i);
+        pub_f(h, kx, (double)mx);
+        pub_f(h, ky, (double)my);
+        pub_i(h, ks, 1);
+    }
+    for (int i = n; i < max_slots; ++i) {
+        char ks[32];
+        snprintf(ks, sizeof(ks), "map.%s%d.show", prefix, i);
+        pub_i(h, ks, 0);
+    }
+}
+
 static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_i(h, "not_in_stage", st->in_stage ? 0 : 1);
     pub_s(h, "map.pin_rapport", "file:pin_rapport.png");
     pub_s(h, "map.pin_ally", "file:pin_ally.png");
     pub_s(h, "map.pin_enemy", "file:pin_enemy.png");
+    pub_s(h, "map.pin_pq", "file:pin_pinned_quest.png");
+    pub_s(h, "map.pin_q", "file:pin_quest.png");
+    pub_s(h, "map.pin_del", "file:pin_delivery.png");
+    pub_s(h, "map.pin_town", "file:pin_town.png");
+    pub_s(h, "map.pin_fort", "file:pin_fort.png");
+    pub_s(h, "map.pin_task", "file:pin_task.png");
+    pub_s(h, "map.pin_col", "file:pin_collect.png");
+
+    for (int f = 0; f < 6; ++f) {
+        char kf[16];
+        snprintf(kf, sizeof(kf), "map.f%d", f);
+        pub_i(h, kf, st->map_filter == f ? 1 : 0);
+    }
 
     /* Overworld player marker in exact Minimap_BG.ftx (1920x1080) coordinates */
     if (st->has_pos) {
@@ -1035,21 +1271,42 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
         pub_f(h, "map.py", 540.0);
     }
 
+    /* Layer visibility by map_filter: 0=All, 1=Deliveries, 2=Towns, 3=Quests, 4=Tasks/Collect, 5=Rapport */
+    int f = st->map_filter;
+    int show_pq   = (f == 0 || f == 3);
+    int show_q    = (f == 0 || f == 3);
+    int show_del  = (f == 0 || f == 1 || f == 2);
+    int show_town = (f == 0 || f == 2);
+    int show_fort = (f == 0 || f == 2);
+    int show_task = (f == 0 || f == 4);
+    int show_col  = (f == 4);
+    int show_rap  = (f == 0 || f == 5);
+
+    pub_pin_group(st, h, "pq",   st->pin_pq,   st->pin_pq_cnt,   MAX_MAP_PQ,   show_pq);
+    pub_pin_group(st, h, "q",    st->pin_q,    st->pin_q_cnt,    MAX_MAP_Q,    show_q);
+    pub_pin_group(st, h, "del",  st->pin_del,  st->pin_del_cnt,  MAX_MAP_DEL,  show_del);
+    pub_pin_group(st, h, "town", st->pin_town, st->pin_town_cnt, MAX_MAP_TOWN, show_town);
+    pub_pin_group(st, h, "fort", st->pin_fort, st->pin_fort_cnt, MAX_MAP_FORT, show_fort);
+    pub_pin_group(st, h, "task", st->pin_task, st->pin_task_cnt, MAX_MAP_TASK, show_task);
+    pub_pin_group(st, h, "col",  st->pin_col,  st->pin_col_cnt,  MAX_MAP_COL,  show_col);
+
     /* Ready Rapport conversation pins on Overworld map */
     int rpins = 0;
-    for (int i = 0; i < st->bond_count && rpins < MAX_MAP_RAPPORT; ++i) {
-        const BondPair *bp = &st->bonds[i];
-        if (bp->ready_conv == 0 || !bp->has_conv_pos) continue;
-        float mx = 0.0f, my = 0.0f;
-        world_to_minimap(st, bp->conv_x, bp->conv_y, &mx, &my);
-        char kx[28], ky[28], ks[28];
-        snprintf(kx, sizeof(kx), "map.rap%d.x", rpins);
-        snprintf(ky, sizeof(ky), "map.rap%d.y", rpins);
-        snprintf(ks, sizeof(ks), "map.rap%d.show", rpins);
-        pub_f(h, kx, (double)mx);
-        pub_f(h, ky, (double)my);
-        pub_i(h, ks, 1);
-        rpins++;
+    if (show_rap) {
+        for (int i = 0; i < st->bond_count && rpins < MAX_MAP_RAPPORT; ++i) {
+            const BondPair *bp = &st->bonds[i];
+            if (bp->ready_conv == 0 || !bp->has_conv_pos) continue;
+            float mx = 0.0f, my = 0.0f;
+            world_to_minimap(st, bp->conv_x, bp->conv_y, &mx, &my);
+            char kx[28], ky[28], ks[28];
+            snprintf(kx, sizeof(kx), "map.rap%d.x", rpins);
+            snprintf(ky, sizeof(ky), "map.rap%d.y", rpins);
+            snprintf(ks, sizeof(ks), "map.rap%d.show", rpins);
+            pub_f(h, kx, (double)mx);
+            pub_f(h, ky, (double)my);
+            pub_i(h, ks, 1);
+            rpins++;
+        }
     }
     for (int i = rpins; i < MAX_MAP_RAPPORT; ++i) {
         char ks[28];
@@ -1141,12 +1398,29 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     if (st->in_stage) {
         pub_sf(h, "map.title", "Live Stage Battle Map  ·  %d Ally vs %d Enemy",
                au_shown, eu_shown);
-        pub_sf(h, "map.sub", "Blue Shield = Ally (with HP)  ·  Red Diamond = Enemy  ·  Drag to pan, pinch to zoom");
+        pub_sf(h, "map.sub", "Blue Shield = Ally (HP)  ·  Red Diamond = Enemy  ·  Drag / Pinch");
     } else {
-        pub_sf(h, "map.title", "Fevrith World Map  ·  %s  ·  %d Ready Rapport Pins",
-               UO_REGION_NAMES[st->current_region], rpins);
-        pub_sf(h, "map.sub", "Gold Beacon = You (%.0f, %.0f)  ·  Green Heart = Ready Rapport  ·  Drag / Pinch",
-               (double)st->pos_x, (double)st->pos_y);
+        static const char *const FNAME[6] = {"All", "Deliveries", "Towns & Forts", "Quests", "Tasks & Loot", "Rapport"};
+        pub_sf(h, "map.title", "%s  ·  %s  ·  %d Need Delivery  ·  %d Quests",
+               UO_REGION_NAMES[st->current_region], FNAME[st->map_filter % 6],
+               st->pin_del_cnt, st->pin_q_cnt + st->pin_pq_cnt);
+        if (st->map_filter == 1) {
+            pub_sf(h, "map.sub", "Amber Box = Town/City Needs Delivery (%d shown)  ·  Drag / Pinch", st->pin_del_cnt);
+        } else if (st->map_filter == 2) {
+            pub_sf(h, "map.sub", "Amber = Needs Delivery (%d)  ·  Blue = Town (%d)  ·  Grey = Fort (%d)",
+                   st->pin_del_cnt, st->pin_town_cnt, st->pin_fort_cnt);
+        } else if (st->map_filter == 3) {
+            pub_sf(h, "map.sub", "Gold Star = Pinned Quest (%d)  ·  Violet ! = Active Quest (%d)",
+                   st->pin_pq_cnt, st->pin_q_cnt);
+        } else if (st->map_filter == 4) {
+            pub_sf(h, "map.sub", "Cyan = Cemetery/Tasks/Shrines/Bridges (%d)  ·  Sparkle = Treasure/Loot (%d)",
+                   st->pin_task_cnt, st->pin_col_cnt);
+        } else if (st->map_filter == 5) {
+            pub_sf(h, "map.sub", "Green Heart = Ready Rapport (%d)  ·  Gold Beacon = You", rpins);
+        } else {
+            pub_sf(h, "map.sub", "Amber = Delivery (%d) · Blue/Grey = Town/Fort (%d) · Cyan = Tasks (%d) · Heart = Rapport (%d)",
+                   st->pin_del_cnt, st->pin_town_cnt + st->pin_fort_cnt, st->pin_task_cnt, rpins);
+        }
     }
 }
 
@@ -1415,11 +1689,12 @@ static void publish_quests_page(UoState *st, const EdenDsmodHostApi *h) {
     if (st->pinned_quest_id > 0 && st->pinned_quest_id < MAX_QUESTS) {
         char hname[64];
         humanize_quest_code(st->quests[st->pinned_quest_id].code, hname, sizeof(hname));
-        pub_sf(h, "q.pinned", "Pinned: %s (%s)", hname,
+        pub_sf(h, "q.pinned", "Pinned: %s (%s)  ·  Tap any active row to switch", hname,
                UO_REGION_NAMES[st->quests[st->pinned_quest_id].region]);
     } else {
-        pub_s(h, "q.pinned", "Pinned Quest: None");
+        pub_s(h, "q.pinned", "Pinned Quest: None  ·  Tap any active quest below to pin in-game");
     }
+    for (int r = 0; r < QUEST_ROWS; ++r) st->q_row_qid[r] = 0;
 
     if (st->quest_filter == 2) {
         pub_s(h, "q.page_txt", "Regional Progress");
@@ -1503,18 +1778,23 @@ static void publish_quests_page(UoState *st, const EdenDsmodHostApi *h) {
             continue;
         }
         int qid = list[idx];
+        if (want == 2) st->q_row_qid[r] = qid;
         const QuestDef *qd = &st->quests[qid];
         char hname[64];
         if (qd->code[0]) humanize_quest_code(qd->code, hname, sizeof(hname));
         else snprintf(hname, sizeof(hname), "Quest %d", qid);
 
+        int is_pin = (qid == st->pinned_quest_id);
         if (st->hide_spoilers && qd->region < 5 && !st->region_visited[qd->region] && want == 2) {
-            pub_sf(h, kl, "%s: %s", QTYPE_TAG[qd->qtype % 5], hname);
-            pub_s(h, kr, "New Region");
+            pub_sf(h, kl, "%s%s: %s", is_pin ? "* " : "", QTYPE_TAG[qd->qtype % 5], hname);
+            pub_s(h, kr, is_pin ? "PINNED" : "New Region");
         } else {
-            pub_sf(h, kl, "%s%s: %s", (qid == st->pinned_quest_id) ? "* " : "",
+            pub_sf(h, kl, "%s%s: %s", is_pin ? "* " : "",
                    QTYPE_TAG[qd->qtype % 5], hname);
-            pub_s(h, kr, UO_REGION_NAMES[qd->region < 6 ? qd->region : 5]);
+            if (is_pin)
+                pub_sf(h, kr, "PINNED · %s", UO_REGION_NAMES[qd->region < 6 ? qd->region : 5]);
+            else
+                pub_s(h, kr, UO_REGION_NAMES[qd->region < 6 ? qd->region : 5]);
         }
     }
 }
@@ -1886,10 +2166,24 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
         st->stage_enemy_units = 0;
     }
 
+    /* Apply any queued Active Pinned Quest change directly to SAVE_BUF + 0x4231A0 */
+    int force_heavy = 0;
+    if (st->pending_pin_write && h->write_memory) {
+        int32_t new_qid = st->pending_pin_qid;
+        if (new_qid == -1 || (new_qid > 0 && new_qid < MAX_QUESTS && st->quest_status[new_qid] == 2u)) {
+            if (h->write_memory(h->userdata, save_buf + SAVE_PINNED_QUEST, &new_qid, sizeof(new_qid))) {
+                st->pinned_quest_id = new_qid;
+                force_heavy = 1;
+            }
+        }
+        st->pending_pin_write = 0;
+    }
+
     /* Heavy table scan throttled to 4 Hz (every 15 ticks) */
     uint64_t tick = h->get_tick ? h->get_tick(h->userdata) : (st->last_heavy_tick + 15);
-    if (st->last_heavy_tick == 0 || tick >= st->last_heavy_tick + 15 || tick < st->last_heavy_tick) {
+    if (force_heavy || st->last_heavy_tick == 0 || tick >= st->last_heavy_tick + 15 || tick < st->last_heavy_tick) {
         sample_heavy(st, h, save_buf);
+        sample_overworld_pins(st, h, save_buf, fmgr);
         st->last_heavy_tick = tick;
     }
 
@@ -2073,6 +2367,23 @@ static EdenDsmodBool uo_on_action(void *inst, const char *action, int64_t arg) {
         st->quest_page += (int)arg;
         if (st->quest_page < 0) st->quest_page = 0;
         return 1;
+    } else if (strcmp(action, "quest_pin") == 0) {
+        if (arg < 0) {
+            st->pending_pin_qid = -1;
+            st->pending_pin_write = 1;
+            return 1;
+        }
+        if (st->quest_filter == 0 && arg >= 0 && arg < QUEST_ROWS) {
+            int qid = st->q_row_qid[(int)arg];
+            if (qid > 0 && qid < MAX_QUESTS) {
+                st->pending_pin_qid = (qid == st->pinned_quest_id) ? -1 : qid;
+                st->pending_pin_write = 1;
+                return 1;
+            }
+        }
+        return 0;
+    } else if (strcmp(action, "map_filter") == 0) {
+        if (arg >= 0 && arg <= 5) { st->map_filter = (int)arg; return 1; }
     } else if (strcmp(action, "guide_tab") == 0) {
         if (arg >= 0 && arg <= 3) { st->guide_tab = (int)arg; return 1; }
     } else if (strcmp(action, "battle_page") == 0) {
