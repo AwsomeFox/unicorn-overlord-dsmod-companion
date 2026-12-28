@@ -2,7 +2,11 @@
 
 A live second-screen companion package for **Unicorn Overlord** (`010069401ADB8000`, Western v1.05) designed for **Peanuts Native** and **Eden Duo** on dual-screen Android handhelds such as the **AYN Thor**.
 
-> **Status: Alpha (`v0.1.0-alpha.7`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
+> **Status: Beta (`v0.2.0-beta.1`)** — Live-verified against Western v1.05 across multiple ASLR boots, real overworld & stage battle gameplay, and on-device testing on an AYN Thor (Peanuts Native).
+
+| Overworld Map | Live Stage Battle | Squads & Portraits | Tap-to-Pin Quests |
+| :---: | :---: | :---: | :---: |
+| <img src="screenshots/01-map.png" width="220" alt="Overworld Map"> | <img src="screenshots/02-battle.png" width="220" alt="Live Stage Battle"> | <img src="screenshots/03-squads.png" width="220" alt="Squads & Synergy"> | <img src="screenshots/05-quests.png" width="220" alt="Quests & Pinning"> |
 
 ## Supported Game Version
 
