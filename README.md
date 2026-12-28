@@ -2,7 +2,7 @@
 
 A live, read-only second-screen companion package for **Unicorn Overlord** (`010069401ADB8000`, Western v1.05) designed for **Peanuts Native** and **Eden Duo** on dual-screen Android handhelds such as the **AYN Thor**.
 
-> **Status: Alpha (`v0.1.0-alpha.2`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
+> **Status: Alpha (`v0.1.0-alpha.3`)** — Live-verified against Western v1.05 across multiple ASLR boots and real mid-game / early-game saves. Layout and features are still actively evolving; feedback and bug reports are welcome!
 
 ## Supported Game Version
 
@@ -17,8 +17,8 @@ A live, read-only second-screen companion package for **Unicorn Overlord** (`010
 ## Features
 
 - **Crisp Anti-Aliased Typography:** Ships a custom Inter SemiBold (SIL OFL 1.1) MFNT font atlas (`font.mfnt` + `font.png`) sized for effortless glance readability on handheld OLEDs.
-- **Live Interactive Map (Overworld & Battle):** Dedicated full-screen **Map** tab with touch pan, pinch zoom, and Recenter — showing a live Fevrith Overworld chart with your moving player beacon and emerald pins for **Ready Rapport conversations**, and automatically switching to a live **Stage Battle Tactical Map** plotting deployed Ally shields and Enemy diamonds with live HP bars.
-- **Hide Top-Screen Minimap (Optional):** Configurable in Settings (`Off` / `Map Tab` / `Map + Battle`) to cleanly hide the in-game top-screen minimap while the bottom-screen map is open, restoring it automatically when you switch tabs.
+- **Actual Hand-Painted In-Game Map (Decoded Live at Runtime):** Dedicated full-screen **Map** tab (plus split-screen **Battle** minimap) with touch pan, pinch zoom, and Recenter — decoding Unicorn Overlord's own hand-painted `GUI/Minimap_BG.ftx` (1920×1080 BC7) directly at runtime from your own `romfs:/Unicorn.CPK` with pixel-exact engine coordinates. Shows your live moving beacon and emerald pins for **Ready Rapport conversations** in the Overworld, and automatically switches to live deployed **Ally shields** and **Enemy diamonds** with HP bars during Stage Battles.
+- **Hide Top-Screen Minimap (Optional):** Configurable in Settings (`Off` / `Map Tab` / `Map + Battle`) to cleanly hide the entire top-right Overworld minimap container (map, wooden frame, and sun/moon clock dial — no leftover black box) and Stage Battle minimap while the bottom-screen map is open, restoring them automatically when you switch tabs.
 - **Persistent Top Header:** Live Gold, Honors, Renown rank & points, Divine Shards, current region / in-game clock / `(X, Y)` overworld coordinates (or live Stage Battle Valor, Gauge %, Timer, and Ally vs. Enemy unit count), plus a quick Spoiler Shield toggle.
 - **Live Battle HUD (Auto-Switch):** Automatically switches to the **Battle** tab when entering a Stage Battle (toggleable in Settings) — pairing a split-screen **Live Tactical Minimap** on the left with live deployed squad **HP bars** and **Stamina** cards on the right, plus Valor/Gauge bars, Stage Clock, and quick Counter & Valor Skill reminders.
 - **Overview Tab:** Live campaign dashboard with Renown rank progress bar and next-step callouts (ready Rapport conversations, promotable allies, active/pinned quests, roster & gear counts).
@@ -34,7 +34,7 @@ A live, read-only second-screen companion package for **Unicorn Overlord** (`010
 1. Download `010069401ADB8000.dsmod.zip` from the [Releases](../../releases) page.
 2. Transfer the `.dsmod.zip` file to your Android handheld (e.g., AYN Thor).
 3. Open **Peanuts Native** (or **Eden Duo**) and navigate to:
-   **Settings → App → Companions → Install from file**
+   **Settings → App → For your games → Companions → Import a file** (enable **I trust this file**; on older builds check **Settings → Library → Dual-screen companions**).
 4. Select `010069401ADB8000.dsmod.zip`.
 5. Launch **Unicorn Overlord (Western v1.05)** and load a save.
 
@@ -63,10 +63,12 @@ make macos
 
 ## No Copyrighted Game Assets
 
-This repository and its `.dsmod.zip` releases contain **zero copyrighted game assets, ROM files, decryption keys, firmware, or extracted game data**. All class definitions, Rapport conversation definitions, and quest metadata are read directly from the user's own running game process memory at runtime.
+This repository and its `.dsmod.zip` releases contain **zero copyrighted game assets, ROM files, decryption keys, firmware, or extracted game data**. All class definitions, Rapport conversation definitions, quest metadata, and the in-game map texture (`GUI/Minimap_BG.ftx`) are read directly from the user's own running game memory and `romfs:/Unicorn.CPK` at runtime.
 
 ## Credits & License
 
 - Built for the [Eden Duo](https://github.com/igawa6/eden-duo) / [Eden Duo Companions](https://github.com/igawa6/eden-duo-companions) `.dsmod.zip` specification and ABI (also used by Peanuts Native).
 - Vendored ABI headers (`include/core/mods/`) and packager (`tools/build_dualscreen_package.py`) are from `igawa6/eden-duo` and `igawa6/eden-duo-companions` under GPL-3.0-or-later.
+- Vendored single-header BC7 decoder (`include/third_party/bcdec.h`) by Sergii Kudlai under MIT / Public Domain (Unlicense).
+- Bundled UI font (`font.mfnt` + `font.png`) rasterized from [Inter](https://rsms.me/inter/) SemiBold under the SIL Open Font License 1.1.
 - Licensed under the **GNU General Public License v3.0 or later** — see [LICENSE](LICENSE).

@@ -3,6 +3,7 @@
 #include "core/mods/dsmod_module_abi.h"
 #include "core/mods/dsmod_module_extensions.h"
 #include "uo_data.h"
+#include "uo_cpk.h"
 
 #include <math.h>
 #include <stdarg.h>
@@ -23,8 +24,10 @@ enum {
     OFF_QUEST_TABLE     = 0x028039A0u, /* .data, stride 0x40, 187 entries */
     OFF_SAVE_MGR_PTR    = 0x028FE100u, /* .bss -> [+0xF8] = SAVE_BUF */
     OFF_FIELD_MGR_PTR   = 0x02904348u, /* .bss -> Overworld Field Manager */
+    OFF_WORLD_MAP_PTR   = 0x02904360u, /* .bss -> WorldMapMgr (+0x2C10C = w, h, ..., sx, sy) */
     OFF_STAGE_MGR_PTR   = 0x02904948u, /* .bss -> Active Stage Battle Manager */
     OFF_FL_MINIMAP_PTR  = 0x03914D28u, /* .bss -> UcUI_FlMiniMap* singleton */
+    OFF_PARAM_MGR_PTR   = 0x03AF67F0u, /* .bss -> ParamMgr -> [+0x8] float table (3788/3789) */
 
     SAVE_GOLD           = 0x000020u,
     SAVE_FAME           = 0x000024u,
@@ -229,7 +232,16 @@ typedef struct UoState {
 
     /* Tracked UI pointers whose +0x408 draw-hide bit we modified (for clean restore) */
     uint64_t fl_hidden_ptr;
+    uint64_t wi_hidden_ptr;
+    uint64_t clk_hidden_ptr;
     uint64_t st_hidden_ptr;
+
+    /* Live world-to-Minimap_BG.ftx transform (0x225694 + 0x3f0f9c) */
+    int has_map_xform;
+    float map_ox, map_oy;
+    float map_sx, map_sy;
+    float map_pad_x, map_pad_y;
+    int map_w, map_h;
 
     uint64_t last_heavy_tick;
 } UoState;
@@ -939,19 +951,45 @@ static void publish_battle_page(UoState *st, const EdenDsmodHostApi *h) {
     }
 }
 
+static void world_to_minimap(const UoState *st, float wx, float wy, float *out_x, float *out_y) {
+    float px, py;
+    if (st->has_map_xform && st->map_sx > 0.0f && st->map_sy > 0.0f &&
+        st->map_w > 0 && st->map_h > 0) {
+        /* Stage 1 (0x225694): world coords -> WorldMapMgr [0..map_w, 0..map_h] */
+        float wx_m = (wx - st->map_ox) * 0.03125f * st->map_sx;
+        float wy_m = (wy - st->map_oy) * 0.03125f * st->map_sy;
+        /* Stage 2 (0x3f0f9c): WorldMapMgr -> Minimap_BG.ftx (1920x1080) with pad params 3788/3789 */
+        px = wx_m * ((1920.0f + st->map_pad_x) / (float)st->map_w) - 0.5f * st->map_pad_x;
+        py = wy_m * ((1080.0f + st->map_pad_y) / (float)st->map_h) - 0.5f * st->map_pad_y;
+    } else {
+        /* Fallback proportional mapping before WorldMapMgr finishes loading */
+        px = (wx + 42000.0f) * (1920.0f / 72000.0f);
+        py = (wy + 16000.0f) * (1080.0f / 40000.0f);
+    }
+    if (px < 0.0f) px = 0.0f;
+    if (px > 1920.0f) px = 1920.0f;
+    if (py < 0.0f) py = 0.0f;
+    if (py > 1080.0f) py = 1080.0f;
+    /* Flip Y for Eden Duo map widget (top edge = larger Y = 1080) */
+    *out_x = px;
+    *out_y = 1080.0f - py;
+}
+
 static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     pub_i(h, "not_in_stage", st->in_stage ? 0 : 1);
     pub_s(h, "map.pin_rapport", "file:pin_rapport.png");
     pub_s(h, "map.pin_ally", "file:pin_ally.png");
     pub_s(h, "map.pin_enemy", "file:pin_enemy.png");
 
-    /* Overworld player marker (negate Y so North is UP on the 2D map) */
+    /* Overworld player marker in exact Minimap_BG.ftx (1920x1080) coordinates */
     if (st->has_pos) {
-        pub_f(h, "map.px", (double)st->pos_x);
-        pub_f(h, "map.py", (double)(-st->pos_y));
+        float mx = 960.0f, my = 540.0f;
+        world_to_minimap(st, st->pos_x, st->pos_y, &mx, &my);
+        pub_f(h, "map.px", (double)mx);
+        pub_f(h, "map.py", (double)my);
     } else {
-        pub_f(h, "map.px", -6000.0);
-        pub_f(h, "map.py", -5900.0);
+        pub_f(h, "map.px", 960.0);
+        pub_f(h, "map.py", 540.0);
     }
 
     /* Ready Rapport conversation pins on Overworld map */
@@ -959,12 +997,14 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     for (int i = 0; i < st->bond_count && rpins < MAX_MAP_RAPPORT; ++i) {
         const BondPair *bp = &st->bonds[i];
         if (bp->ready_conv == 0 || !bp->has_conv_pos) continue;
+        float mx = 0.0f, my = 0.0f;
+        world_to_minimap(st, bp->conv_x, bp->conv_y, &mx, &my);
         char kx[28], ky[28], ks[28];
         snprintf(kx, sizeof(kx), "map.rap%d.x", rpins);
         snprintf(ky, sizeof(ky), "map.rap%d.y", rpins);
         snprintf(ks, sizeof(ks), "map.rap%d.show", rpins);
-        pub_f(h, kx, (double)bp->conv_x);
-        pub_f(h, ky, (double)(-bp->conv_y));
+        pub_f(h, kx, (double)mx);
+        pub_f(h, ky, (double)my);
         pub_i(h, ks, 1);
         rpins++;
     }
@@ -974,7 +1014,7 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
         pub_i(h, ks, 0);
     }
 
-    /* Live Battle Map units (Allies + Enemies) & dynamic viewport bounds */
+    /* Live Battle Map units (Allies + Enemies) & dynamic viewport bounds in Minimap_BG pixels */
     float minx = 1e9f, maxx = -1e9f, miny = 1e9f, maxy = -1e9f;
     int any_pt = 0;
 
@@ -982,7 +1022,8 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     for (int i = 0; i < st->stage_unit_count && au_shown < MAX_STAGE_UNITS; ++i) {
         const StageUnit *u = &st->stage_units[i];
         if (!u->has_pos) continue;
-        float mx = u->x, my = -u->y;
+        float mx = 0.0f, my = 0.0f;
+        world_to_minimap(st, u->x, u->y, &mx, &my);
         char kx[28], ky[28], ks[28], kh[28], km[28];
         snprintf(kx, sizeof(kx), "map.au%d.x", au_shown);
         snprintf(ky, sizeof(ky), "map.au%d.y", au_shown);
@@ -1010,7 +1051,8 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     int eu_shown = 0;
     for (int i = 0; i < st->stage_enemy_count && eu_shown < MAX_STAGE_ENEMIES; ++i) {
         const StageEnemy *e = &st->stage_enemies[i];
-        float mx = e->x, my = -e->y;
+        float mx = 0.0f, my = 0.0f;
+        world_to_minimap(st, e->x, e->y, &mx, &my);
         char kx[28], ky[28], ks[28], kh[28], km[28];
         snprintf(kx, sizeof(kx), "map.eu%d.x", eu_shown);
         snprintf(ky, sizeof(ky), "map.eu%d.y", eu_shown);
@@ -1038,17 +1080,19 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
     if (any_pt) {
         float cx = 0.5f * (minx + maxx), cy = 0.5f * (miny + maxy);
         float hw = 0.5f * (maxx - minx), hh = 0.5f * (maxy - miny);
-        if (hw < 900.0f) hw = 900.0f;
-        if (hh < 900.0f) hh = 900.0f;
+        if (hw < 90.0f) hw = 90.0f;
+        if (hh < 65.0f) hh = 65.0f;
         pub_f(h, "map.bx0", (double)(cx - hw));
         pub_f(h, "map.by0", (double)(cy - hh));
         pub_f(h, "map.bx1", (double)(cx + hw));
         pub_f(h, "map.by1", (double)(cy + hh));
     } else {
-        pub_f(h, "map.bx0", -2000.0);
-        pub_f(h, "map.by0", -2000.0);
-        pub_f(h, "map.bx1", 2000.0);
-        pub_f(h, "map.by1", 2000.0);
+        float mx = 960.0f, my = 540.0f;
+        if (st->has_pos) world_to_minimap(st, st->pos_x, st->pos_y, &mx, &my);
+        pub_f(h, "map.bx0", (double)(mx - 180.0f));
+        pub_f(h, "map.by0", (double)(my - 130.0f));
+        pub_f(h, "map.bx1", (double)(mx + 180.0f));
+        pub_f(h, "map.by1", (double)(my + 130.0f));
     }
 
     if (st->in_stage) {
@@ -1056,7 +1100,7 @@ static void publish_map_page(UoState *st, const EdenDsmodHostApi *h) {
                au_shown, eu_shown);
         pub_sf(h, "map.sub", "Blue Shield = Ally (with HP)  ·  Red Diamond = Enemy  ·  Drag to pan, pinch to zoom");
     } else {
-        pub_sf(h, "map.title", "Fevrith Overworld Map  ·  %s  ·  %d Ready Rapport Pins",
+        pub_sf(h, "map.title", "Fevrith World Map  ·  %s  ·  %d Ready Rapport Pins",
                UO_REGION_NAMES[st->current_region], rpins);
         pub_sf(h, "map.sub", "Gold Beacon = You (%.0f, %.0f)  ·  Green Heart = Ready Rapport  ·  Drag / Pinch",
                (double)st->pos_x, (double)st->pos_y);
@@ -1486,9 +1530,23 @@ static void apply_top_minimap_hide(UoState *st, const EdenDsmodHostApi *h,
     if (st->hide_top_minimap == 1) want_hide = on_map;
     else if (st->hide_top_minimap == 2) want_hide = (on_map || on_battle);
 
-    /* Overworld minimap: [main + 0x3914D28] -> UcUI_FlMiniMap */
+    /* Overworld minimap: [main + 0x3914D28] -> UcUI_FlMiniMap
+     * Its parent (+0x68) is UcUI_WorldInfo, whose sibling child is UcUI_FlClock
+     * (the wooden frame + sun/moon clock dial). Hiding all three removes the whole
+     * top-right minimap box cleanly with no black square left behind! */
     uint64_t fl_ptr = ru64(h, data_addr(h, OFF_FL_MINIMAP_PTR, reloc));
-    sync_ui_minimap_hide(h, fl_ptr, "UcUI_FlMiniMap", want_hide, &st->fl_hidden_ptr);
+    uint64_t wi_ptr = (fl_ptr && check_ui_class(h, fl_ptr, "UcUI_FlMiniMap")) ? ru64(h, fl_ptr + 0x68u) : 0;
+    uint64_t clk_ptr = 0;
+    if (wi_ptr && check_ui_class(h, wi_ptr, "UcUI_WorldInfo")) {
+        uint64_t sib = ru64(h, wi_ptr + 0x70u);
+        for (int k = 0; sib && k < 12; ++k) {
+            if (check_ui_class(h, sib, "UcUI_FlClock")) { clk_ptr = sib; break; }
+            sib = ru64(h, sib + 0x88u);
+        }
+    }
+    sync_ui_minimap_hide(h, fl_ptr,  "UcUI_FlMiniMap", want_hide, &st->fl_hidden_ptr);
+    sync_ui_minimap_hide(h, clk_ptr, "UcUI_FlClock",   want_hide, &st->clk_hidden_ptr);
+    sync_ui_minimap_hide(h, wi_ptr,  "UcUI_WorldInfo", want_hide, &st->wi_hidden_ptr);
 
     /* Stage battle minimap: [[STAGE_MGR + 0xBE0] + 0x468] -> UcUI_StMiniMap */
     uint64_t st_ptr = 0;
@@ -1587,6 +1645,45 @@ static void uo_sample(void *inst, const EdenDsmodHostApi *h) {
                 st->pos_x = px;
                 st->pos_y = py;
                 st->current_region = infer_region_from_pos(px, py);
+            }
+        }
+
+        /* Live world-to-Minimap_BG.ftx transform (exact game formula @ 0x225694 + 0x3f0f9c) */
+        uint64_t fbounds = ru64(h, fmgr + 0xAE30u);
+        uint64_t wmap = ru64(h, data_addr(h, OFF_WORLD_MAP_PTR, reloc));
+        if (fbounds && wmap) {
+            int ok1 = 0, ok2 = 0, ok3 = 0, ok4 = 0;
+            float ox = rf32(h, fbounds + 0x1F0u, &ok1);
+            float oy = rf32(h, fbounds + 0x1F8u, &ok2);
+            int32_t mw = ri32(h, wmap + 0x2C10Cu);
+            int32_t mh = ri32(h, wmap + 0x2C110u);
+            float sx = rf32(h, wmap + 0x2C118u, &ok3);
+            float sy = rf32(h, wmap + 0x2C11Cu, &ok4);
+            float pad_x = 0.0f, pad_y = 0.0f;
+            uint64_t pmgr = ru64(h, data_addr(h, OFF_PARAM_MGR_PTR, reloc));
+            uint64_t ptbl = pmgr ? ru64(h, pmgr + 0x8u) : 0;
+            if (ptbl) {
+                int okp1 = 0, okp2 = 0;
+                float p1 = rf32(h, ptbl + 3788u * 4u, &okp1);
+                float p2 = rf32(h, ptbl + 3789u * 4u, &okp2);
+                if (okp1 && okp2 && isfinite(p1) && isfinite(p2) &&
+                    fabsf(p1) < 2000.0f && fabsf(p2) < 2000.0f) {
+                    pad_x = p1;
+                    pad_y = p2;
+                }
+            }
+            if (ok1 && ok2 && ok3 && ok4 && isfinite(ox) && isfinite(oy) &&
+                isfinite(sx) && isfinite(sy) && sx > 0.0f && sy > 0.0f &&
+                mw >= 256 && mw <= 8192 && mh >= 256 && mh <= 8192) {
+                st->has_map_xform = 1;
+                st->map_ox = ox;
+                st->map_oy = oy;
+                st->map_sx = sx;
+                st->map_sy = sy;
+                st->map_pad_x = pad_x;
+                st->map_pad_y = pad_y;
+                st->map_w = mw;
+                st->map_h = mh;
             }
         }
     }
@@ -1822,10 +1919,16 @@ static void uo_ext_configure(void *inst, const EdenDsmodHostExtensions *ext) {
 static EdenDsmodBool uo_load_image(void *inst, const EdenDsmodHostApi *host, const char *key,
                                    void *receiver, EdenDsmodImageSink sink) {
     (void)inst;
-    (void)host;
-    (void)key;
-    (void)receiver;
-    (void)sink;
+    if (!host || !key || !sink) return 0;
+    if (strcmp(key, "module:uo/minimap_bg") == 0 || strcmp(key, "uo/minimap_bg") == 0) {
+        uint32_t w = 0, ht = 0;
+        uint8_t *rgba = 0;
+        if (uo_load_cpk_ftx_rgba(host, "Unicorn.CPK", "GUI", "Minimap_BG.ftx", &w, &ht, &rgba)) {
+            sink(receiver, w, ht, rgba, (size_t)w * ht * 4u);
+            free(rgba);
+            return 1;
+        }
+    }
     return 0;
 }
 
@@ -1875,7 +1978,7 @@ static const EdenDsmodModuleApi UO_MODULE_API = {
     .abi_hash = EDEN_DSMOD_MODULE_ABI_HASH,
     .title_id = UO_TITLE_ID,
     .name = "Unicorn Overlord Companion",
-    .capabilities = EDEN_DSMOD_CAP_WRITE_MEMORY | EDEN_DSMOD_CAP_EXTENSIONS | EDEN_DSMOD_CAP_NO_TICK_WHEN_HIDDEN,
+    .capabilities = EDEN_DSMOD_CAP_WRITE_MEMORY | EDEN_DSMOD_CAP_ROMFS_READ | EDEN_DSMOD_CAP_EXTENSIONS | EDEN_DSMOD_CAP_NO_TICK_WHEN_HIDDEN,
     .supports_build = uo_supports_build,
     .create = uo_create,
     .destroy = uo_destroy,

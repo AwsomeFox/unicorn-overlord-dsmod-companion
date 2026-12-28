@@ -231,18 +231,18 @@ def build_overview_page():
     return {"id": "overview", "background": BG_MAIN, "widgets": w}
 
 
-def map_overworld_widget(wid: str, x: int, y: int, mw: int, mh: int, follow_win: float = 28000.0):
+def map_overworld_widget(wid: str, x: int, y: int, mw: int, mh: int, follow_win: float = 640.0):
     return {
         "type": "map",
         "id": wid,
         "rect": [x, y, mw, mh],
         "area": "overworld",
         "area_label": False,
-        "bg": "#FF0A1324",
+        "bg": "#FF182226",
         "color": COL_GOLD_D,
         "pan_zoom": True,
         "min_zoom": 0.9,
-        "max_zoom": 6.0,
+        "max_zoom": 8.0,
         "follow_window": follow_win,
         "marker_x_bind": "map.px",
         "marker_y_bind": "map.py",
@@ -260,16 +260,16 @@ def map_battle_widget(wid: str, x: int, y: int, mw: int, mh: int):
         "rect": [x, y, mw, mh],
         "area": "battle",
         "area_label": False,
-        "bg": "#FF0C1120",
+        "bg": "#FF182226",
         "color": COL_GOLD_D,
         "pan_zoom": True,
         "min_zoom": 0.65,
-        "max_zoom": 6.0,
+        "max_zoom": 8.0,
         "view_rect_x0_bind": "map.bx0",
         "view_rect_y0_bind": "map.by0",
         "view_rect_x1_bind": "map.bx1",
         "view_rect_y1_bind": "map.by1",
-        "view_rect_pad": 500,
+        "view_rect_pad": 48,
         "need_bind": "in_stage",
     }
 
@@ -286,7 +286,7 @@ def build_map_page():
 
         # Map viewport frame (y = 206..978)
         rect(16, 204, 1208, 774, bg=BG_EMPTY, color=COL_GOLD_D, frame=2),
-        map_overworld_widget("map_ow_full", 18, 206, 1204, 770, follow_win=34000.0),
+        map_overworld_widget("map_ow_full", 18, 206, 1204, 770, follow_win=680.0),
         map_battle_widget("map_bat_full", 18, 206, 1204, 770),
     ]
     w += tabbar_widgets("map")
@@ -316,7 +316,7 @@ def build_battle_page():
         label(22, 282, 410, 34, "Live Tactical Map", scale=5, color=COL_BLUE, fit=False),
         btn(448, 274, 168, 44, "Full Map", "go_map", bg=BG_BTN_ACT, color=COL_GOLD, scale=4, border=2),
         rect(18, 326, 598, 512, bg=BG_EMPTY, color=COL_GOLD_D, frame=2),
-        map_overworld_widget("map_ow_mini", 20, 328, 594, 508, follow_win=22000.0),
+        map_overworld_widget("map_ow_mini", 20, 328, 594, 508, follow_win=460.0),
         map_battle_widget("map_bat_mini", 20, 328, 594, 508),
 
         # Right Pane: Deployed Units Header + Pager (y = 274..322)
@@ -641,16 +641,16 @@ def build_manifest():
         "map": {
             "areas": {
                 "overworld": {
-                    "image": "file:map_overworld.png",
-                    "min": [-40000, -24000],
-                    "max": [26000, 16000],
+                    "image": "module:uo/minimap_bg",
+                    "min": [0, 0],
+                    "max": [1920, 1080],
                     "clamp_view": True,
                     "labels": [
-                        {"text": "Bastorias",  "x": -4670,  "y":  8800,  "text_scale": 5, "color": "#FFB8DCFF", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Albion",     "x": -29000, "y":  2500,  "text_scale": 5, "color": "#FFFFE6A8", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Cornia",     "x": -3500,  "y": -4200,  "text_scale": 5, "color": "#FFA8F0B8", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Elheim",     "x": -20500, "y": -13500, "text_scale": 5, "color": "#FF80F0D0", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Drakenhold", "x":  10500, "y": -14500, "text_scale": 5, "color": "#FFFFB496", "outline_color": "#FF08101C", "outline": 2},
+                        {"text": "Bastorias",  "x": 1030, "y": 870, "text_scale": 4, "color": "#FFD8ECFF", "outline_color": "#FF08101C", "outline": 2},
+                        {"text": "Albion",     "x":  430, "y": 640, "text_scale": 4, "color": "#FFFFEAA8", "outline_color": "#FF08101C", "outline": 2},
+                        {"text": "Cornia",     "x": 1070, "y": 540, "text_scale": 4, "color": "#FFC8FFB8", "outline_color": "#FF08101C", "outline": 2},
+                        {"text": "Elheim",     "x":  660, "y": 240, "text_scale": 4, "color": "#FF98FFE0", "outline_color": "#FF08101C", "outline": 2},
+                        {"text": "Drakenhold", "x": 1410, "y": 290, "text_scale": 4, "color": "#FFFFC4A0", "outline_color": "#FF08101C", "outline": 2},
                     ],
                     "dynamic_markers": [
                         {
@@ -667,10 +667,10 @@ def build_manifest():
                     ],
                 },
                 "battle": {
-                    "image": "file:map_battle.png",
-                    "min": [-15000, -15000],
-                    "max": [15000, 15000],
-                    "clamp_view": False,
+                    "image": "module:uo/minimap_bg",
+                    "min": [0, 0],
+                    "max": [1920, 1080],
+                    "clamp_view": True,
                     "dynamic_markers": [
                         {
                             "group": "enemies",

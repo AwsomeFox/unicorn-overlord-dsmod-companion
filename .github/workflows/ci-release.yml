@@ -119,11 +119,11 @@ jobs:
           {
             echo "## Unicorn Overlord Second-Screen Companion — \`${TAG}\`"
             echo ""
-            echo "Live second-screen \`.dsmod.zip\` companion for **Unicorn Overlord** (\`010069401ADB8000\`, Western **v1.05**) targeting **Peanuts Native** and **Eden Duo** (\`android-arm64-v8a\`, \`min_runtime: 17\`)."
+            echo "Live second-screen \`.dsmod.zip\` companion for **Unicorn Overlord** (\`010069401ADB8000\`, Western **v1.05**) targeting **Peanuts Native** and **Eden Duo** (\`android-arm64-v8a\`, \`min_runtime: 18\`)."
             echo ""
             echo "### Install"
             echo "1. Download \`010069401ADB8000.dsmod.zip\` below."
-            echo "2. In Peanuts Native / Eden Duo: **Settings → App → Companions → Install from file**."
+            echo "2. In Peanuts Native / Eden Duo: **Settings → App → For your games → Companions → Import a file** (enable **I trust this file**)."
             echo "3. Launch **Unicorn Overlord (Western v1.05)** and load a save."
             echo ""
             echo "### Checksum (SHA-256)"

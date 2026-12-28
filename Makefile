@@ -32,7 +32,7 @@ manifest:
 
 android: $(ANDROID_SO)
 
-$(ANDROID_SO): native/companion.c native/uo_data.h include/core/mods/dsmod_module_abi.h include/core/mods/dsmod_module_extensions.h
+$(ANDROID_SO): native/companion.c native/uo_data.h native/uo_cpk.h include/third_party/bcdec.h include/core/mods/dsmod_module_abi.h include/core/mods/dsmod_module_extensions.h
 	@if [ ! -x "$(ANDROID_CC)" ]; then \
 		echo "Error: Android NDK clang not found at '$(ANDROID_CC)'. Set ANDROID_NDK_HOME or ANDROID_CC."; \
 		exit 1; \
@@ -43,14 +43,14 @@ $(ANDROID_SO): native/companion.c native/uo_data.h include/core/mods/dsmod_modul
 
 macos: $(MACOS_SO)
 
-$(MACOS_SO): native/companion.c native/uo_data.h include/core/mods/dsmod_module_abi.h include/core/mods/dsmod_module_extensions.h
+$(MACOS_SO): native/companion.c native/uo_data.h native/uo_cpk.h include/third_party/bcdec.h include/core/mods/dsmod_module_abi.h include/core/mods/dsmod_module_extensions.h
 	mkdir -p $(dir $@)
 	$(HOST_CC) $(CFLAGS_COMMON) -fPIC -shared native/companion.c -lm -o $@
 
 test: $(BUILD_DIR)/test_companion
 	$(BUILD_DIR)/test_companion
 
-$(BUILD_DIR)/test_companion: native/test_companion.c native/companion.c native/uo_data.h include/core/mods/dsmod_module_abi.h include/core/mods/dsmod_module_extensions.h
+$(BUILD_DIR)/test_companion: native/test_companion.c native/companion.c native/uo_data.h native/uo_cpk.h include/third_party/bcdec.h include/core/mods/dsmod_module_abi.h include/core/mods/dsmod_module_extensions.h
 	mkdir -p $(BUILD_DIR)
 	$(HOST_CC) -O2 -std=c11 -Wall -Wextra -Iinclude -Inative native/test_companion.c -lm -o $@
 

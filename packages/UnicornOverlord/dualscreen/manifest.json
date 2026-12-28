@@ -13,59 +13,59 @@
  "map": {
   "areas": {
    "overworld": {
-    "image": "file:map_overworld.png",
+    "image": "module:uo/minimap_bg",
     "min": [
-     -40000,
-     -24000
+     0,
+     0
     ],
     "max": [
-     26000,
-     16000
+     1920,
+     1080
     ],
     "clamp_view": true,
     "labels": [
      {
       "text": "Bastorias",
-      "x": -4670,
-      "y": 8800,
-      "text_scale": 5,
-      "color": "#FFB8DCFF",
+      "x": 1030,
+      "y": 870,
+      "text_scale": 4,
+      "color": "#FFD8ECFF",
       "outline_color": "#FF08101C",
       "outline": 2
      },
      {
       "text": "Albion",
-      "x": -29000,
-      "y": 2500,
-      "text_scale": 5,
-      "color": "#FFFFE6A8",
+      "x": 430,
+      "y": 640,
+      "text_scale": 4,
+      "color": "#FFFFEAA8",
       "outline_color": "#FF08101C",
       "outline": 2
      },
      {
       "text": "Cornia",
-      "x": -3500,
-      "y": -4200,
-      "text_scale": 5,
-      "color": "#FFA8F0B8",
+      "x": 1070,
+      "y": 540,
+      "text_scale": 4,
+      "color": "#FFC8FFB8",
       "outline_color": "#FF08101C",
       "outline": 2
      },
      {
       "text": "Elheim",
-      "x": -20500,
-      "y": -13500,
-      "text_scale": 5,
-      "color": "#FF80F0D0",
+      "x": 660,
+      "y": 240,
+      "text_scale": 4,
+      "color": "#FF98FFE0",
       "outline_color": "#FF08101C",
       "outline": 2
      },
      {
       "text": "Drakenhold",
-      "x": 10500,
-      "y": -14500,
-      "text_scale": 5,
-      "color": "#FFFFB496",
+      "x": 1410,
+      "y": 290,
+      "text_scale": 4,
+      "color": "#FFFFC4A0",
       "outline_color": "#FF08101C",
       "outline": 2
      }
@@ -88,16 +88,16 @@
     ]
    },
    "battle": {
-    "image": "file:map_battle.png",
+    "image": "module:uo/minimap_bg",
     "min": [
-     -15000,
-     -15000
+     0,
+     0
     ],
     "max": [
-     15000,
-     15000
+     1920,
+     1080
     ],
-    "clamp_view": false,
+    "clamp_view": true,
     "dynamic_markers": [
      {
       "group": "enemies",
@@ -1795,12 +1795,12 @@
      ],
      "area": "overworld",
      "area_label": false,
-     "bg": "#FF0A1324",
+     "bg": "#FF182226",
      "color": "#FF8A6F36",
      "pan_zoom": true,
      "min_zoom": 0.9,
-     "max_zoom": 6.0,
-     "follow_window": 34000.0,
+     "max_zoom": 8.0,
+     "follow_window": 680.0,
      "marker_x_bind": "map.px",
      "marker_y_bind": "map.py",
      "marker_src": "file:pin_player.png",
@@ -1825,16 +1825,16 @@
      ],
      "area": "battle",
      "area_label": false,
-     "bg": "#FF0C1120",
+     "bg": "#FF182226",
      "color": "#FF8A6F36",
      "pan_zoom": true,
      "min_zoom": 0.65,
-     "max_zoom": 6.0,
+     "max_zoom": 8.0,
      "view_rect_x0_bind": "map.bx0",
      "view_rect_y0_bind": "map.by0",
      "view_rect_x1_bind": "map.bx1",
      "view_rect_y1_bind": "map.by1",
-     "view_rect_pad": 500,
+     "view_rect_pad": 48,
      "need_bind": "in_stage"
     },
     {
@@ -2483,12 +2483,12 @@
      ],
      "area": "overworld",
      "area_label": false,
-     "bg": "#FF0A1324",
+     "bg": "#FF182226",
      "color": "#FF8A6F36",
      "pan_zoom": true,
      "min_zoom": 0.9,
-     "max_zoom": 6.0,
-     "follow_window": 22000.0,
+     "max_zoom": 8.0,
+     "follow_window": 460.0,
      "marker_x_bind": "map.px",
      "marker_y_bind": "map.py",
      "marker_src": "file:pin_player.png",
@@ -2513,16 +2513,16 @@
      ],
      "area": "battle",
      "area_label": false,
-     "bg": "#FF0C1120",
+     "bg": "#FF182226",
      "color": "#FF8A6F36",
      "pan_zoom": true,
      "min_zoom": 0.65,
-     "max_zoom": 6.0,
+     "max_zoom": 8.0,
      "view_rect_x0_bind": "map.bx0",
      "view_rect_y0_bind": "map.by0",
      "view_rect_x1_bind": "map.bx1",
      "view_rect_y1_bind": "map.by1",
-     "view_rect_pad": 500,
+     "view_rect_pad": 48,
      "need_bind": "in_stage"
     },
     {
