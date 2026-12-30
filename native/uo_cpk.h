@@ -65,12 +65,13 @@ static int uo_cpk_parse_header(uint8_t *b, size_t n, uint64_t *out_toc_off, uint
     if (n < 48) return 0;
     uo_utf_decrypt(b, n);
     if (memcmp(b, "@UTF", 4) != 0) return 0;
+    b[n - 1] = 0; /* names are compared with strcmp: keep the last one inside the table */
     uint32_t rows_off = uo_be32(b + 8);
     uint32_t str_off = uo_be32(b + 12);
     uint16_t ncols = uo_be16(b + 24);
     uint16_t row_sz = uo_be16(b + 26);
     uint32_t nrows = uo_be32(b + 28);
-    if (nrows < 1 || ncols > 64 || 8u + rows_off + row_sz > n || 8u + str_off >= n) return 0;
+    if (nrows < 1 || ncols > 64 || (size_t)8 + rows_off + row_sz > n || (size_t)8 + str_off >= n) return 0;
 
     uint32_t pos = 32;
     uint32_t rp = 8u + rows_off;
@@ -80,8 +81,8 @@ static int uo_cpk_parse_header(uint8_t *b, size_t n, uint64_t *out_toc_off, uint
         uint8_t fl = b[pos++];
         uint32_t noff = uo_be32(b + pos);
         pos += 4;
-        if (8u + str_off + noff >= n) return 0;
-        const char *cn = (const char *)(b + 8u + str_off + noff);
+        if ((size_t)8 + str_off + noff >= n) return 0;
+        const char *cn = (const char *)(b + 8u + (size_t)str_off + noff);
         uint8_t ct = fl & 0x0Fu;
         uint8_t st = fl >> 4;
         uint64_t val = 0;
@@ -104,7 +105,7 @@ static int uo_cpk_parse_header(uint8_t *b, size_t n, uint64_t *out_toc_off, uint
         if (strcmp(cn, "TocOffset") == 0) toc_off = val;
         else if (strcmp(cn, "TocSize") == 0) toc_sz = val;
     }
-    if (!toc_off || !toc_sz || toc_sz > (4u << 20)) return 0;
+    if (!toc_off || toc_sz <= 0x10 || toc_sz > (4u << 20)) return 0;
     *out_toc_off = toc_off;
     *out_toc_sz = toc_sz;
     return 1;
@@ -116,12 +117,13 @@ static int uo_cpk_find_in_toc(uint8_t *b, size_t n, const char *want_dir, const 
     if (n < 48) return 0;
     uo_utf_decrypt(b, n);
     if (memcmp(b, "@UTF", 4) != 0) return 0;
+    b[n - 1] = 0; /* names are compared with strcmp: keep the last one inside the table */
     uint32_t rows_off = uo_be32(b + 8);
     uint32_t str_off = uo_be32(b + 12);
     uint16_t ncols = uo_be16(b + 24);
     uint16_t row_sz = uo_be16(b + 26);
     uint32_t nrows = uo_be32(b + 28);
-    if (ncols == 0 || ncols > 32 || 8u + str_off >= n) return 0;
+    if (ncols == 0 || ncols > 32 || (size_t)8 + str_off >= n) return 0;
     if ((uint64_t)8u + rows_off + (uint64_t)nrows * row_sz > n) return 0;
 
     int col_dir = -1, col_fn = -1, col_fsz = -1, col_foff = -1;
@@ -132,8 +134,8 @@ static int uo_cpk_find_in_toc(uint8_t *b, size_t n, const char *want_dir, const 
         uint8_t fl = b[pos++];
         uint32_t noff = uo_be32(b + pos);
         pos += 4;
-        if (8u + str_off + noff >= n) return 0;
-        const char *cn = (const char *)(b + 8u + str_off + noff);
+        if ((size_t)8 + str_off + noff >= n) return 0;
+        const char *cn = (const char *)(b + 8u + (size_t)str_off + noff);
         ctypes[c] = fl & 0x0Fu;
         cstor[c] = fl >> 4;
         if (cstor[c] == 3) pos += (uint32_t)uo_utf_type_size(ctypes[c]);
@@ -161,7 +163,7 @@ static int uo_cpk_find_in_toc(uint8_t *b, size_t n, const char *want_dir, const 
             else if (ct <= 7) v = uo_be64(b + rp);
             else if (ct == 10) {
                 uint32_t so = uo_be32(b + rp);
-                if (8u + str_off + so < n) sv = (const char *)(b + 8u + str_off + so);
+                if ((size_t)8 + str_off + so < n) sv = (const char *)(b + 8u + (size_t)str_off + so);
             }
             rp += (uint32_t)tsz;
             if (c == col_dir) dir = sv;
@@ -266,7 +268,7 @@ static uint32_t uo_tegra_offset(uint32_t x_bytes, uint32_t y, uint32_t width_byt
 }
 
 /* Load a Vanillaware FTX (BC7 Tegra block-linear) from a CRI CPK in romfs into RGBA8. */
-static int uo_load_cpk_ftx_rgba(const EdenDsmodHostApi *h, const char *cpk_name,
+static inline int uo_load_cpk_ftx_rgba(const EdenDsmodHostApi *h, const char *cpk_name,
                                 const char *want_dir, const char *want_file,
                                 uint32_t *out_w, uint32_t *out_h, uint8_t **out_rgba) {
     if (!h || !h->read_romfs) return 0;
@@ -489,7 +491,7 @@ static int uo_load_portrait_from_cpk(const EdenDsmodHostApi *h, const char *cpk_
     return 1;
 }
 
-static int uo_load_cpk_portrait_rgba(const EdenDsmodHostApi *h, const char *code,
+static inline int uo_load_cpk_portrait_rgba(const EdenDsmodHostApi *h, const char *code,
                                      uint32_t *out_w, uint32_t *out_h, uint8_t **out_rgba) {
     if (!code || strncmp(code, "CharaImg", 8) != 0) return 0;
     size_t len = strlen(code);
@@ -503,6 +505,97 @@ static int uo_load_cpk_portrait_rgba(const EdenDsmodHostApi *h, const char *code
     snprintf(fname, sizeof(fname), "%s.ftx", code);
     if (uo_load_portrait_from_cpk(h, "UnicornPatch.CPK", fname, out_w, out_h, out_rgba)) return 1;
     return uo_load_portrait_from_cpk(h, "Unicorn.CPK", fname, out_w, out_h, out_rgba);
+}
+
+/* Open a CRI CPK in romfs and return its TOC buffer (caller frees). */
+static inline uint8_t *uo_cpk_open_toc(const EdenDsmodHostApi *h, const char *cpk_name,
+                                uint64_t *out_toc_off, uint64_t *out_toc_sz) {
+    if (!h || !h->read_romfs || !cpk_name) return 0;
+    uint8_t chdr[0x800];
+    if (h->read_romfs(h->userdata, cpk_name, 0, chdr, sizeof(chdr)) < 0x100) return 0;
+    if (memcmp(chdr, "CPK ", 4) != 0) return 0;
+    uint64_t hdr_utf_sz = uo_le64(chdr + 8);
+    if (hdr_utf_sz < 48 || hdr_utf_sz > sizeof(chdr) - 0x10) return 0;
+
+    uint64_t toc_off = 0, toc_sz = 0;
+    if (!uo_cpk_parse_header(chdr + 0x10, (size_t)hdr_utf_sz, &toc_off, &toc_sz)) return 0;
+    uint8_t *toc = (uint8_t *)malloc((size_t)toc_sz);
+    if (!toc) return 0;
+    if (h->read_romfs(h->userdata, cpk_name, toc_off, toc, (size_t)toc_sz) < toc_sz ||
+        memcmp(toc, "TOC ", 4) != 0) {
+        free(toc);
+        return 0;
+    }
+    *out_toc_off = toc_off;
+    *out_toc_sz = toc_sz;
+    return toc;
+}
+
+/* Extract and CRILAYLA-decompress one file from an already-loaded CPK TOC. */
+static inline uint8_t *uo_cpk_read_from_toc(const EdenDsmodHostApi *h, const char *cpk_name,
+                                     uint8_t *toc, uint64_t toc_off, uint64_t toc_sz,
+                                     const char *want_dir, const char *want_file,
+                                     size_t *out_sz) {
+    if (!h || !h->read_romfs || !toc || toc_sz <= 0x10) return 0;
+    uint64_t rel_off = 0, fsz = 0;
+    if (!uo_cpk_find_in_toc(toc + 0x10, (size_t)(toc_sz - 0x10), want_dir, want_file, &rel_off, &fsz))
+        return 0;
+    if (fsz == 0 || fsz > (4u << 20)) return 0;
+
+    uint8_t *raw = (uint8_t *)malloc((size_t)fsz);
+    if (!raw) return 0;
+    if (h->read_romfs(h->userdata, cpk_name, toc_off + rel_off, raw, (size_t)fsz) < fsz) {
+        free(raw);
+        return 0;
+    }
+    if (fsz >= 16 && memcmp(raw, "CRILAYLA", 8) == 0) {
+        size_t dec_sz = 0;
+        uint8_t *dec = uo_decompress_crilayla(raw, (size_t)fsz, &dec_sz);
+        free(raw);
+        if (!dec) return 0;
+        *out_sz = dec_sz;
+        return dec;
+    }
+    *out_sz = (size_t)fsz;
+    return raw;
+}
+
+/*
+ * Parse a Vanillaware FMSB message sheet (MsgSheet .fms) and copy strings
+ * [first_idx .. first_idx + count - 1] into out_buf (stride bytes per slot).
+ * FMSB layout: 0x00="FMSB", 0x14=u32 entry_count, 0x20..0x20+8*N runtime ptr slots,
+ * followed by N consecutive NUL-terminated UTF-8 strings.
+ */
+static inline int uo_fmsb_extract(const uint8_t *buf, size_t sz, int first_idx, int count,
+                           char *out_buf, size_t stride) {
+    if (!buf || sz < 0x20 || memcmp(buf, "FMSB", 4) != 0 || !out_buf || stride < 2) return 0;
+    uint32_t total = uo_le32(buf + 0x14);
+    if (total == 0 || total > 65536u) return 0;
+    size_t pos = 0x20u + (size_t)total * 8u;
+    if (pos >= sz) return 0;
+
+    int copied = 0;
+    int end_idx = first_idx + count;
+    for (int i = 0; i < (int)total && pos < sz; ++i) {
+        size_t start = pos;
+        while (pos < sz && buf[pos] != 0) ++pos;
+        size_t slen = pos - start;
+        if (pos < sz) ++pos; /* skip NUL */
+        if (i >= first_idx && i < end_idx) {
+            char *dst = out_buf + (size_t)(i - first_idx) * stride;
+            size_t j = 0;
+            for (size_t k = 0; k < slen && j + 1 < stride; ++k) {
+                uint8_t ch = buf[start + k];
+                if (ch == '\r' || ch == '\n') { dst[j++] = ' '; continue; }
+                if (ch < 0x20u) continue;
+                dst[j++] = (char)ch;
+            }
+            dst[j] = '\0';
+            if (j > 0) copied++;
+        }
+        if (i >= end_idx) break;
+    }
+    return copied;
 }
 
 #endif /* UO_CPK_H */

@@ -2,7 +2,9 @@
 
 A live second-screen companion package for **Unicorn Overlord** (`010069401ADB8000`, Western v1.05) designed for **Peanuts Native** and **Eden Duo** on dual-screen Android handhelds such as the **AYN Thor**.
 
-> **Status: Beta (`v0.2.0-beta.1`)** — Live-verified against Western v1.05 across multiple ASLR boots, real overworld & stage battle gameplay, and on-device testing on an AYN Thor (Peanuts Native).
+> **Status: Released (`1.0.0`)** — Now included in the official [eden-duo-companions](https://github.com/igawa6/eden-duo-companions/releases/tag/unicorn-overlord-1.0.0) catalog (installable directly inside **Peanuts Native** and **Eden Duo** via **Settings → App → Companions**). Live-verified against Western v1.05 across multiple ASLR boots, real overworld & stage battle gameplay, and on-device testing on an AYN Thor.
+
+**This companion changes your game.** Tapping an active quest row (or **Unpin**) on the Quests tab updates the pinned active quest ID in the running game, which persists the next time the game saves. The **Hide Top-Screen Minimap** setting is off by default and never writes to your save. Use these at your own risk and keep a backup of your save.
 
 | Overworld Map | Live Stage Battle | Squads & Portraits | Tap-to-Pin Quests |
 | :---: | :---: | :---: | :---: |
@@ -36,12 +38,14 @@ A live second-screen companion package for **Unicorn Overlord** (`010069401ADB80
 
 ## Installing in Peanuts Native / Eden Duo
 
-1. Download `010069401ADB8000.dsmod.zip` from the [Releases](../../releases) page.
-2. Transfer the `.dsmod.zip` file to your Android handheld (e.g., AYN Thor).
-3. Open **Peanuts Native** (or **Eden Duo**) and navigate to:
-   **Settings → App → For your games → Companions → Import a file** (enable **I trust this file**; on older builds check **Settings → Library → Dual-screen companions**).
-4. Select `010069401ADB8000.dsmod.zip`.
-5. Launch **Unicorn Overlord (Western v1.05)** and load a save.
+**Recommended (Official Catalog):**
+1. Open **Peanuts Native** (or **Eden Duo**) and go to **Settings → App → Companions**.
+2. Find **Unicorn Overlord (`010069401ADB8000`)** and tap **Install**.
+
+**Manual / Pre-release Testing (`.dsmod.zip`):**
+1. Download `010069401ADB8000.dsmod.zip` from this repo's [Releases](../../releases) page.
+2. Open **Settings → App → Companions → Import a file** and pick `010069401ADB8000.dsmod.zip`.
+3. Launch **Unicorn Overlord (Western v1.05)** and load a save.
 
 ## Building from Source
 

@@ -691,13 +691,7 @@ def build_manifest():
                     "min": [0, 0],
                     "max": [1920, 1080],
                     "clamp_view": True,
-                    "labels": [
-                        {"text": "Bastorias",  "x": 1030, "y": 870, "text_scale": 4, "color": "#FFD8ECFF", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Albion",     "x":  430, "y": 640, "text_scale": 4, "color": "#FFFFEAA8", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Cornia",     "x": 1070, "y": 540, "text_scale": 4, "color": "#FFC8FFB8", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Elheim",     "x":  660, "y": 240, "text_scale": 4, "color": "#FF98FFE0", "outline_color": "#FF08101C", "outline": 2},
-                        {"text": "Drakenhold", "x": 1410, "y": 290, "text_scale": 4, "color": "#FFFFC4A0", "outline_color": "#FF08101C", "outline": 2},
-                    ],
+                    "labels": [],
                     "dynamic_markers": [
                         {
                             "group": "forts",
@@ -897,7 +891,7 @@ def build_manifest():
                 },
             }
         },
-        "module": {"required": True},
+        "module": {"abi": 1, "build_ids": [BUILD_FULL], "required": True},
         "data_files": {BUILD_SHORT: f"{BUILD_SHORT}.json"},
         "flags": {
             "hide_spoilers": True,
@@ -997,13 +991,25 @@ def build_data_file():
 
 
 def main():
+    import sys
+    check = "--check" in sys.argv[1:]
+    manifest_text = json.dumps(build_manifest(), indent=1) + "\n"
+    data_text = json.dumps(build_data_file(), indent=1) + "\n"
+    mpath = DS / "manifest.json"
+    dpath = DS / f"{BUILD_SHORT}.json"
+    if check:
+        ok = (mpath.exists() and mpath.read_text(encoding="utf-8") == manifest_text and
+              dpath.exists() and dpath.read_text(encoding="utf-8") == data_text)
+        if not ok:
+            print("UnicornOverlord manifest or data file is out of date; run tools/unicorn-overlord/gen_manifest.py", file=sys.stderr)
+            sys.exit(1)
+        print("UnicornOverlord manifest and data file are up to date.")
+        return
     DS.mkdir(parents=True, exist_ok=True)
-    manifest = build_manifest()
-    data = build_data_file()
-    (DS / "manifest.json").write_text(json.dumps(manifest, indent=1) + "\n", encoding="utf-8")
-    (DS / f"{BUILD_SHORT}.json").write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
-    print(f"Wrote {DS / 'manifest.json'} ({(DS / 'manifest.json').stat().st_size} bytes)")
-    print(f"Wrote {DS / f'{BUILD_SHORT}.json'} ({(DS / f'{BUILD_SHORT}.json').stat().st_size} bytes)")
+    mpath.write_text(manifest_text, encoding="utf-8")
+    dpath.write_text(data_text, encoding="utf-8")
+    print(f"Wrote {mpath} ({mpath.stat().st_size} bytes)")
+    print(f"Wrote {dpath} ({dpath.stat().st_size} bytes)")
 
 
 if __name__ == "__main__":
